@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>온실가스 포털: 지자체별 온실가스 배출량 및 농도</title>
+<meta name="color-scheme" content="light">
+<meta name="description" content="WRF-Chem/DART 대기 역산으로 추정한 시도별 CO₂·CH₄ 농도, 배출량, 생태계 흡수량">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ── Ant Design (light) 토큰 ── */
+:root{
+  --color-primary-50:#E6F4FF; --color-primary-100:#BAE0FF; --color-primary-200:#91CAFF; --color-primary-400:#4096FF;
+  --color-primary-500:#1677FF; --color-primary-600:#0958D9; --color-primary-700:#003EB3;
+  --color-secondary-500:#FA541C;
+  --bg-base:#FFFFFF; --bg-subtle:#FAFAFA; --bg-layout:#F5F5F5;
+  --text-primary:rgba(0,0,0,.88); --text-secondary:rgba(0,0,0,.65); --text-tertiary:rgba(0,0,0,.45);
+  --border-default:#D9D9D9; --border-subtle:#F0F0F0; --border-strong:#BFBFBF;
+  --radius-sm:2px; --radius-md:6px; --radius-lg:8px;
+  --shadow-sm:0 1px 2px 0 rgba(0,0,0,.03),0 1px 6px -1px rgba(0,0,0,.02),0 2px 4px 0 rgba(0,0,0,.02);
+  --shadow-md:0 6px 16px 0 rgba(0,0,0,.08),0 3px 6px -4px rgba(0,0,0,.12),0 9px 28px 8px rgba(0,0,0,.05);
+  --ease:cubic-bezier(.645,.045,.355,1);
+
+  /* 대시보드 역할 변수 (스크립트가 참조) */
+  --bg:var(--bg-layout); --surface:var(--bg-base); --surface-2:var(--bg-subtle);
+  --line:var(--border-subtle); --line-strong:var(--border-default);
+  --ink:#1f1f1f; --ink-2:#595959; --ink-3:#8C8C8C;
+  --co2:#1677FF; --co2-soft:#E6F4FF; --co2-line:#91CAFF;
+  --ch4:#FA541C; --ch4-soft:#FFF2E8; --ch4-line:#FFBB96;
+  --n2o:#722ED1; --n2o-soft:#F9F0FF; --n2o-line:#D3ADF7;
+  --sink:#52C41A; --grid:#F0F0F0; --map-stroke:#FFFFFF;
+  --up:#CF1322; --down:#389E0D;
+  --accent:var(--co2); --accent-soft:var(--co2-soft); --accent-line:var(--co2-line);
+}
+body[data-gas="ch4"]{ --accent:var(--ch4); --accent-soft:var(--ch4-soft); --accent-line:var(--ch4-line); }
+body[data-gas="n2o"]{ --accent:var(--n2o); --accent-soft:var(--n2o-soft); --accent-line:var(--n2o-line); }
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:14px;line-height:1.5715;-webkit-font-smoothing:antialiased}
+button,select{font:inherit;color:inherit}
+.wrap{max-width:1248px;margin:0 auto;padding:0 24px}
+.num{font-variant-numeric:tabular-nums}
+
+/* Layout Header */
+header.top{background:#001529;color:#fff;position:sticky;top:0;z-index:30}
+.top-in{display:flex;align-items:center;gap:32px;height:64px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0;overflow:hidden}
+.brand::before{content:"";flex:0 0 auto;width:28px;height:28px;border-radius:var(--radius-lg);background:linear-gradient(135deg,#69B1FF,#1677FF)}
+.brand b{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand span{font-size:12px;color:rgba(255,255,255,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav.main{margin-left:auto;display:flex;height:64px}
+nav.main a{color:rgba(255,255,255,.65);text-decoration:none;padding:0 20px;line-height:64px;border-bottom:2px solid transparent;white-space:nowrap;transition:color .2s var(--ease)}
+nav.main a:hover{color:#fff}
+nav.main a.active{color:#fff;border-bottom-color:var(--color-primary-500)}
+
+/* 가스 전환 (Card 선택형) */
+.gasbar{padding:24px 0 0}
+.gas-switch{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;gap:16px}
+.gas-btn[hidden]{display:none}
+body[data-gas="n2o"] .grid-2{grid-template-columns:minmax(0,1fr)} body[data-gas="n2o"] .grid-2>.stack{display:none}
+.gas-btn{display:flex;align-items:center;gap:16px;text-align:left;padding:16px 24px;background:var(--bg-base);border:1px solid var(--border-default);border-radius:var(--radius-lg);cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.02);transition:all .2s var(--ease)}
+.gas-btn .sym{font-size:24px;font-weight:600;line-height:1.33;min-width:56px}
+.gas-btn .t{font-weight:600;font-size:16px}
+.gas-btn .d{font-size:12px;color:var(--text-tertiary)}
+.gas-btn[data-gas="co2"] .sym{color:var(--co2)} .gas-btn[data-gas="ch4"] .sym{color:var(--ch4)} .gas-btn[data-gas="n2o"] .sym{color:var(--n2o)}
+.gas-btn[data-gas="n2o"]:hover{border-color:var(--n2o)}
+.gas-btn[data-gas="n2o"][aria-pressed="true"]{border-color:var(--n2o);background:var(--n2o-soft);box-shadow:0 0 0 2px rgba(114,46,209,.10)}
+.gas-btn[data-gas="co2"]:hover{border-color:var(--co2)} .gas-btn[data-gas="ch4"]:hover{border-color:var(--ch4)}
+.gas-btn[data-gas="co2"][aria-pressed="true"]{border-color:var(--co2);background:var(--co2-soft);box-shadow:0 0 0 2px rgba(5,145,255,.10)}
+.gas-btn[data-gas="ch4"][aria-pressed="true"]{border-color:var(--ch4);background:var(--ch4-soft);box-shadow:0 0 0 2px rgba(250,84,28,.10)}
+.gas-btn:focus-visible,.seg button:focus-visible,#map path:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* 필터: Select / Segmented */
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding:16px 0 8px}
+.f{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+.f label,.f .lab{color:var(--text-secondary)}
+select{height:32px;background:var(--bg-base);border:1px solid var(--border-default);border-radius:var(--radius-md);padding:0 32px 0 11px;font-size:14px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23BFBFBF' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;cursor:pointer;transition:all .2s}
+select:hover{border-color:var(--color-primary-400)}
+select:focus{outline:none;border-color:var(--color-primary-500);box-shadow:0 0 0 2px rgba(5,145,255,.10)}
+.seg{display:inline-flex;max-width:100%;overflow-x:auto;background:var(--bg-layout);border-radius:var(--radius-md);padding:2px}
+.gasbar~.filters .seg{background:#EBEBEB}
+.seg button{border:0;background:transparent;height:28px;padding:0 11px;border-radius:4px;font-size:14px;color:var(--text-secondary);cursor:pointer;white-space:nowrap;transition:all .2s var(--ease)}
+.seg button:hover{color:var(--text-primary)}
+.seg button[aria-pressed="true"]{background:var(--bg-base);color:var(--text-primary);box-shadow:0 1px 2px 0 rgba(0,0,0,.03),0 1px 6px -1px rgba(0,0,0,.02),0 2px 4px 0 rgba(0,0,0,.02)}
+
+/* Card */
+.card{min-width:0;background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);padding:24px}
+.card h3{font-size:16px;font-weight:600;line-height:1.5}
+.card .sub{font-size:12px;line-height:1.66;color:var(--text-tertiary)}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:-24px -24px 20px;padding:12px 24px;min-height:56px;border-bottom:1px solid var(--border-subtle)}
+.grid-main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;margin-top:8px}
+.grid-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+section{scroll-margin-top:80px}
+h2.sec{font-size:20px;font-weight:600;line-height:1.4;margin:40px 0 4px}
+p.secdesc{color:var(--text-secondary);margin-bottom:16px}
+
+/* 지역 제목 + Statistic */
+.region-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.region-head h1{font-size:24px;font-weight:600;line-height:1.33}
+.region-head .ctx{display:inline-flex;align-items:center;height:22px;padding:0 7px;border:1px solid var(--accent-line);border-radius:var(--radius-sm);background:var(--accent-soft);color:var(--accent);font-size:12px;line-height:20px}
+body[data-gas="co2"] .region-head .ctx{color:var(--color-primary-600)}
+body[data-gas="ch4"] .region-head .ctx{color:#D4380D}
+body[data-gas="n2o"] .region-head .ctx{color:#531DAB}
+/* Alert (info) */
+.alert{display:flex;gap:10px;align-items:flex-start;margin:8px 0 8px;padding:9px 16px;border:1px solid var(--n2o-line);border-radius:var(--radius-lg);background:var(--n2o-soft);color:var(--text-primary)}
+.alert::before{content:"i";flex:0 0 auto;width:16px;height:16px;margin-top:3px;border-radius:50%;background:var(--n2o);color:#fff;font-size:11px;font-weight:700;line-height:16px;text-align:center}
+.alert[hidden],.card[hidden],.f[hidden],.seg[hidden]{display:none}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.kpi{background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);padding:16px 20px;min-width:0;transition:box-shadow .2s cubic-bezier(.215,.61,.355,1)}
+.kpi:hover{box-shadow:var(--shadow-sm)}
+.kpi.hero{border-color:var(--accent-line);background:var(--accent-soft)}
+.kpi .k{color:var(--text-secondary);font-size:13px}
+.kpi .v{font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.3;margin-top:6px;white-space:nowrap}
+.kpi .v small{font-size:12px;font-weight:400;color:var(--text-tertiary);letter-spacing:0;margin-left:4px}
+.kpi .s{font-size:12px;line-height:1.66;color:var(--text-tertiary);margin-top:6px}
+.delta{font-weight:500} .delta.up{color:var(--up)} .delta.down{color:var(--down)}
+
+/* 지도 */
+#map{width:100%;height:auto;display:block;max-height:560px}
+#map path{stroke:var(--map-stroke);stroke-width:.8;cursor:pointer;transition:opacity .2s}
+#map path:hover{opacity:.82}
+#map path.sel{stroke:#1f1f1f;stroke-width:2.2}
+#map.sd path.sel{stroke:var(--accent);stroke-width:2.6}
+#segMetric{flex-wrap:wrap;overflow:visible}
+.colorbar{margin-top:12px}
+.colorbar .bar{height:10px;border-radius:var(--radius-sm);border:1px solid var(--border-subtle)}
+.colorbar .ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--text-secondary);margin-top:4px}
+.colorbar .cap{font-size:12px;color:var(--text-tertiary);text-align:center}
+.tip{position:fixed;pointer-events:none;background:rgba(0,0,0,.85);color:#fff;padding:6px 8px;border-radius:var(--radius-md);font-size:12px;line-height:1.66;z-index:50;opacity:0;transition:opacity .1s;white-space:nowrap;box-shadow:var(--shadow-md)}
+.tip b{font-weight:600}
+
+/* 차트 */
+.chart-box{position:relative;height:270px}
+
+/* Table */
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+th{background:var(--bg-subtle);color:var(--text-primary);font-weight:600;text-align:right;padding:12px 16px;border-bottom:1px solid var(--border-subtle);white-space:nowrap}
+th:first-child{border-top-left-radius:var(--radius-lg)} th:last-child{border-top-right-radius:var(--radius-lg)}
+th:first-child,td:first-child{text-align:left}
+td{padding:12px 16px;border-bottom:1px solid var(--border-subtle);text-align:right;white-space:nowrap;transition:background .2s}
+#secTable td{padding:9px 16px}
+tr.grp td{font-weight:600;background:var(--bg-subtle)}
+tr.item td:first-child{padding-left:32px;color:var(--text-secondary)}
+.sharebar{display:inline-block;height:8px;border-radius:100px;background:var(--accent);vertical-align:middle;margin-right:8px;min-width:1px}
+.sharecell{display:flex;align-items:center;justify-content:flex-start}
+.sharecell .track{flex:1;max-width:160px;display:flex}
+#cmp th[data-k]{cursor:pointer;user-select:none;transition:background .2s}
+#cmp th[data-k]:hover{background:#F0F0F0}
+#cmp th[data-k]::after{content:" ▾";color:var(--border-strong);font-size:11px}
+#cmp th[aria-sort]{background:#F0F0F0}
+#cmp th[aria-sort]::after{color:var(--color-primary-500)}
+#cmp th[aria-sort="ascending"]::after{content:" ▴"}
+#cmp tbody tr{cursor:pointer}
+#cmp tbody tr:hover td{background:var(--bg-subtle)}
+#cmp tbody tr.sel td{background:var(--accent-soft);font-weight:600}
+#cmp tfoot td{font-weight:600;background:var(--bg-subtle);border-bottom:0}
+.tablewrap{overflow-x:auto}
+.card.flush{padding:0;overflow:hidden}
+
+/* 유의 사항 (Alert · warning) */
+.caution{margin-bottom:16px;padding:12px 16px 12px 44px;position:relative;border:1px solid #FFE58F;border-radius:var(--radius-lg);background:#FFFBE6}
+.caution::before{content:"!";position:absolute;left:16px;top:14px;width:18px;height:18px;border-radius:50%;background:#FAAD14;color:#fff;font-size:12px;font-weight:700;line-height:18px;text-align:center}
+.caution b{font-weight:600}
+.caution ul{margin-top:4px;padding-left:18px;color:var(--text-primary)}
+.caution li{margin:2px 0}
+/* 참고문헌 (강조) */
+.refs{border-color:var(--color-primary-200);border-left:4px solid var(--color-primary-500);background:var(--color-primary-50);margin-bottom:16px}
+.refs-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;color:var(--text-secondary);margin-bottom:12px}
+.refs .tag{flex:0 0 auto;display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:var(--radius-sm);background:var(--color-primary-500);color:#fff;font-size:12px;font-weight:600}
+.refs ol{list-style:none;display:grid;gap:10px}
+.refs li{background:var(--bg-base);border:1px solid var(--color-primary-100);border-radius:var(--radius-md);padding:12px 16px;line-height:1.7}
+.refs .role{display:inline-block;margin-right:8px;padding:0 7px;border:1px solid var(--color-primary-200);border-radius:var(--radius-sm);background:var(--color-primary-50);color:var(--color-primary-600);font-size:12px;line-height:20px}
+.refs a{color:var(--color-primary-600);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.refs a:hover{color:var(--color-primary-400);text-decoration:underline}
+/* 안내 */
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:24px 32px}
+.notes h4{font-size:14px;font-weight:600;margin-bottom:8px}
+.notes ul{padding-left:18px;color:var(--text-secondary)}
+.notes li{margin:4px 0}
+footer{margin:40px 0 32px;color:var(--text-tertiary);font-size:12px;text-align:center}
+.err{padding:48px 24px;text-align:center;color:var(--text-secondary)}
+
+@media (max-width:980px){
+  .grid-main,.grid-2,.notes{grid-template-columns:minmax(0,1fr)}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .brand span{display:none}
+}
+@media (max-width:640px){
+  .wrap{padding:0 16px}
+  .top-in{gap:8px;height:56px} .brand b{font-size:14px} .brand::before{display:none}
+  nav.main{height:56px} nav.main a{padding:0 8px;line-height:56px;font-size:13px}
+  .gas-switch{gap:8px} .gas-btn{padding:10px;gap:8px;flex-direction:column;align-items:flex-start} .gas-btn .sym{font-size:20px;min-width:0} .gas-btn .t{font-size:14px} .gas-btn .d,.gas-btn br{display:none}
+  .seg button{padding:0 9px;font-size:13px}
+  .kpis{gap:8px} .kpi{padding:12px} .kpi .v{font-size:20px}
+  .region-head h1{font-size:20px}
+  .card{padding:16px} .card-head{margin:-16px -16px 16px;padding:12px 16px}
+  th,td,#secTable td{padding:9px 8px} .sharecell .track{max-width:60px}
+  tr.item td:first-child{padding-left:18px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto}}
+
+/* ════════ LG Electronics (light) 테마 — 위 기본 규칙을 덮어씀 ════════ */
+/* 글꼴: 페이퍼로지(Paperlogy) */
+@font-face{font-family:"Paperlogy";font-weight:400;font-display:swap;src:url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-4Regular.woff2") format("woff2"),url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@main/Paperlogy-4Regular.woff2") format("woff2")}
+@font-face{font-family:"Paperlogy";font-weight:500;font-display:swap;src:url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-5Medium.woff2") format("woff2"),url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@main/Paperlogy-5Medium.woff2") format("woff2")}
+@font-face{font-family:"Paperlogy";font-weight:600;font-display:swap;src:url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-6SemiBold.woff2") format("woff2"),url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@main/Paperlogy-6SemiBold.woff2") format("woff2")}
+@font-face{font-family:"Paperlogy";font-weight:700;font-display:swap;src:url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-7Bold.woff2") format("woff2"),url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@main/Paperlogy-7Bold.woff2") format("woff2")}
+:root{
+  --red:#EA1917; --red-active:#FD312E; --warm-100:#F6F3EB; --warm-200:#F0ECE4; --warm-300:#E6E1D6; --warm-500:#CBC8C2;
+  --bg-base:#FFFFFF; --bg-subtle:#F3F5F7; --bg-layout:#FFFFFF;
+  --text-primary:#111111; --text-secondary:#666666; --text-tertiary:#8F8F8F;
+  --border-default:#DDDDDD; --border-subtle:#EEEEEE; --border-strong:#111111;
+  --radius-sm:4px; --radius-md:8px; --radius-lg:16px;
+  --shadow-sm:0 0 1px 0 rgba(33,39,49,.28),0 2px 8px 0 rgba(33,39,49,.05);
+  --shadow-md:0 2px 8px 0 rgba(33,39,49,.078),0 0 1px 0 rgba(33,39,49,.361);
+  --bg:#FFFFFF; --surface:#FFFFFF; --surface-2:#F3F5F7; --line:#EEEEEE; --line-strong:#DDDDDD;
+  --ink:#111111; --ink-2:#666666; --ink-3:#8F8F8F;
+  /* 빨강은 점으로만: 가스별 색은 두지 않고 무채색으로 통일 */
+  --co2:#111111; --co2-soft:var(--warm-200); --co2-line:var(--warm-500);
+  --ch4:#111111; --ch4-soft:var(--warm-200); --ch4-line:var(--warm-500);
+  --n2o:#111111; --n2o-soft:var(--warm-200); --n2o-line:var(--warm-500);
+  --sink:#CBC8C2; --grid:#EEEEEE; --up:#EA1917; --down:#08A53A;
+}
+body{font-family:"Paperlogy",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",-apple-system,"Segoe UI",sans-serif;letter-spacing:-.2px;background:#fff}
+.wrap{max-width:1284px;padding:0 40px}
+header.top{background:#fff;color:#111;border-bottom:1px solid var(--border-subtle)}
+.top-in{height:72px}
+.brand::before{width:12px;height:12px;border-radius:50%;background:var(--red-active)}
+.brand b{font-size:19px;font-weight:700;letter-spacing:-.4px}
+.brand span{color:var(--text-tertiary);font-size:13px;white-space:normal;line-height:1.35} .brand span em{font-style:normal;display:inline-block}
+nav.main{height:72px}
+nav.main a{color:#111;font-size:16px;font-weight:500;line-height:72px;padding:0 16px;border-bottom:0}
+nav.main a:hover{color:var(--red)}
+nav.main a.active{font-weight:700;color:#111;box-shadow:inset 0 -2px 0 #111;border-bottom:0}
+.gasbar{padding-top:28px}
+.gas-btn{border-radius:20px;border:1px solid var(--border-subtle);box-shadow:var(--shadow-sm);padding:20px 28px;background:#fff}
+.gas-btn .sym{font-size:28px;font-weight:700;letter-spacing:-.6px;color:#111!important}
+.gas-btn .t{font-size:18px;font-weight:700;letter-spacing:-.4px}
+.gas-btn .d{font-size:13px;color:var(--text-tertiary)}
+.gas-btn:hover{border-color:#111!important}
+.gas-btn[aria-pressed="true"]{background:var(--warm-200)!important;border-color:var(--warm-200)!important;box-shadow:none!important}
+.gas-btn[aria-pressed="true"] .sym{color:var(--red-active)!important}
+.gas-btn:focus-visible,.seg button:focus-visible,#map path:focus-visible,select:focus-visible{outline:2px solid #000;outline-offset:2px}
+.filters{padding:24px 0 12px;gap:12px 28px}
+.f label,.f .lab{color:var(--text-secondary);font-weight:500}
+select{height:40px;border-radius:9999px;border:1px solid var(--border-default);padding:0 40px 0 18px;font-weight:500;background-position:right 16px center}
+select:hover{border-color:#111} select:focus{border-color:#111;box-shadow:none}
+.seg,.gasbar~.filters .seg{background:transparent;padding:0;gap:8px;border-radius:0}
+.seg button{height:36px;padding:0 16px;border-radius:9999px;border:1px solid var(--border-default);background:#fff;color:#111;font-weight:500}
+.seg button:hover{border-color:#111;color:#111}
+.seg button[aria-pressed="true"]{background:#111;border-color:#111;color:#fff;font-weight:600;box-shadow:none}
+.card{border:0;border-radius:16px;box-shadow:var(--shadow-sm);padding:28px}
+.card h3{font-size:20px;font-weight:700;letter-spacing:-.4px}
+.card .sub{font-size:13px;color:var(--text-tertiary)}
+.card-head{margin:-28px -28px 20px;padding:20px 28px 16px;border-bottom:0}
+.card.flush{padding:0}
+.grid-main{gap:20px;margin-top:12px} .grid-2{gap:20px;margin-top:20px} .stack{gap:20px}
+h2.sec{font-size:24px;font-weight:700;letter-spacing:-.4px;margin-top:48px}
+.region-head h1{font-size:28px;font-weight:700;letter-spacing:-.4px}
+.region-head .ctx{height:24px;padding:0 8px;border:0;border-radius:4px;background:var(--bg-subtle);color:#43474D!important;font-weight:600;font-size:12px}
+.kpis{gap:16px}
+.kpi{border:0;border-radius:16px;box-shadow:var(--shadow-sm);padding:20px}
+.kpi:hover{box-shadow:var(--shadow-md)}
+.kpi.hero{background:var(--warm-200);box-shadow:none}
+.kpi .k{color:var(--text-secondary);font-weight:500}
+.kpi .v{font-size:28px;font-weight:700;letter-spacing:-.6px}
+.kpi.hero .v{color:var(--red)}
+.kpi .v small{color:var(--text-tertiary);font-weight:500}
+#map path.sel,#map.sd path.sel{stroke:var(--red-active);stroke-width:2.6}
+.colorbar .bar{border-radius:9999px;border:0;height:8px}
+.tip{background:#111;border-radius:8px}
+th{background:var(--bg-subtle)}
+tr.grp td,#cmp tfoot td{background:var(--bg-subtle)}
+#cmp th[data-k]:hover,#cmp th[aria-sort]{background:#ECEEF0}
+#cmp th[aria-sort]::after{color:var(--red)}
+#cmp tbody tr:hover td{background:#F9FAFB}
+#cmp tbody tr.sel td{background:var(--warm-200)}
+.sharebar{background:#111}
+.alert{border:0;border-radius:16px;background:var(--warm-100);padding:14px 20px}
+.alert::before{background:#111}
+.caution{border:0;border-radius:16px;background:#FFF6D6;padding:16px 20px 16px 52px}
+.caution::before{left:20px;top:18px;background:#B26A00}
+.refs{border:0;border-left:0;border-radius:20px;background:var(--warm-200);box-shadow:none}
+.refs .tag{background:#111;border-radius:4px}
+.refs li{border:0;border-radius:16px;padding:16px 20px}
+.refs .role{border:0;background:var(--bg-subtle);color:#43474D;font-weight:600}
+.refs a{color:#111;text-decoration:underline;text-underline-offset:3px}
+.refs a:hover{color:var(--red)}
+footer{color:var(--text-tertiary)}
+/* 한눈에 보기(자동 설명 보드) */
+.insight{margin-top:20px}
+.ins-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;gap:0 28px}
+.ins-col{min-width:0;padding-left:20px;border-left:1px solid var(--border-subtle)}
+.ins-col:first-child{padding-left:0;border-left:0}
+.ins-col h4{display:flex;align-items:baseline;gap:8px;font-size:16px;font-weight:700;margin-bottom:8px}
+.ins-col h4 .g{font-size:20px;letter-spacing:-.4px}
+.ins-col h4 small{font-size:12px;font-weight:500;color:var(--text-tertiary)}
+.ins-col ul{list-style:none;margin:0;padding:0}
+.ins-col li{position:relative;padding-left:14px;margin-bottom:6px;font-size:14.5px;line-height:1.65;color:#333;word-break:keep-all;overflow-wrap:anywhere}
+.ins-col li::before{content:"";position:absolute;left:1px;top:.72em;width:5px;height:5px;border-radius:50%;background:var(--red)}
+.ins-col li b{font-weight:700;color:#111}
+.ins-note{margin-top:16px;padding:12px 16px;border-radius:12px;background:#FFF6D6;color:#5c3b00;font-size:13.5px;line-height:1.65}
+.ins-note[hidden]{display:none}
+.ins-foot{margin-top:14px;font-size:12px;line-height:1.6;color:var(--text-tertiary)}
+@media (max-width:980px){.ins-cols{grid-auto-flow:row;grid-template-columns:minmax(0,1fr);gap:16px 0}.ins-col{padding-left:0;border-left:0;padding-top:16px;border-top:1px solid var(--border-subtle)}.ins-col:first-child{padding-top:0;border-top:0}}
+/* 배치: 지도 옆에 요약·분기 그래프·농도 그래프, 아래에 부문 표(2단)와 장기 분기 그래프를 전체 폭으로 */
+.grid-2,body[data-gas="n2o"] .grid-2{grid-template-columns:minmax(0,1fr)}
+.chart-box.short{height:230px}
+.grid-main .chart-box,.grid-main .chart-box.short{height:380px}
+select[hidden]{display:none}
+.f select+select{margin-left:0}
+.linkbtn{border:0;background:none;padding:0;margin-left:6px;color:#111;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.linkbtn:hover{color:var(--red)} .linkbtn[hidden]{display:none}
+.sec-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 32px;align-items:start}
+.sec-cols table td{padding:8px 16px}
+.sec-cols .empty{grid-column:1/-1;text-align:center;color:var(--text-tertiary);padding:28px 16px}
+.brand-sub{display:none;font-size:12px;line-height:1.45;color:var(--text-tertiary);padding-top:0;padding-bottom:10px} .brand-sub em{font-style:normal;display:inline-block}
+@media (max-width:980px){.brand-sub{display:block}}
+@media (max-width:980px){.sec-cols{grid-template-columns:minmax(0,1fr);gap:16px 0}}
+@media (max-width:640px){
+  .wrap{padding:0 16px}
+  .top-in{height:56px} .brand b{font-size:15px} .brand::before{display:block;width:10px;height:10px}
+  nav.main{height:56px} nav.main a{padding:0 8px;line-height:56px;font-size:13px}
+  .gas-btn{padding:12px;border-radius:16px} .gas-btn .sym{font-size:20px} .gas-btn .t{font-size:14px}
+  .seg{gap:6px;flex-wrap:wrap;overflow:visible} .seg button{height:32px;padding:0 12px;font-size:13px}
+  .card{padding:18px} .card-head{margin:-18px -18px 14px;padding:16px 18px 10px} .card h3{font-size:17px}
+  .card.flush{padding:0}
+  .kpis{gap:10px} .kpi{padding:14px} .kpi .v{font-size:21px}
+  .grid-main .chart-box,.grid-main .chart-box.short{height:270px}
+  .region-head h1{font-size:22px} h2.sec{font-size:20px}
+  .refs li{padding:14px}
+}
+@media (max-width:420px){nav.main a{padding:0 5px;font-size:12.5px} .brand b{font-size:14px} .brand::before{width:8px!important;height:8px!important} .top-in{gap:6px}}
+.ig-credit{margin:20px 0 0;padding:12px 16px;border-left:3px solid var(--red);background:#fff;font-size:13.5px;line-height:1.7;color:var(--text-secondary);word-break:keep-all;overflow-wrap:anywhere}
+.ig-credit a{color:#111;text-decoration:underline;text-underline-offset:2px}
+.disclaim{margin:10px 0 0;padding:10px 16px;background:#FFFBE6;border:1px solid #FFE58F;border-radius:10px;font-size:13px;line-height:1.6;color:#5c4a00;word-break:keep-all}
+.disclaim a{color:#5c4a00;text-decoration:underline;text-underline-offset:2px}
+.btn-sm{flex:0 0 auto;height:34px;padding:0 14px;border:1px solid var(--border-subtle);border-radius:999px;background:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn-sm:hover{border-color:#111}
+table.trend{width:100%;border-collapse:collapse;font-size:14px}
+#trendCard{min-width:0;max-width:100%;overflow:hidden}
+#trendCard .tablewrap{max-width:100%}
+table.trend thead th{white-space:normal;vertical-align:bottom}
+@media (max-width:640px){table.trend{font-size:12.5px}table.trend th,table.trend td{padding:7px 6px}}
+table.trend th,table.trend td{padding:9px 10px;border-bottom:1px solid var(--border-subtle);text-align:right;white-space:nowrap}
+table.trend th:first-child,table.trend td:first-child{text-align:left}
+table.trend thead th{font-size:12.5px;font-weight:600;color:var(--text-secondary)}
+table.trend tr.cur td{background:var(--warm-100);font-weight:700}
+table.trend .dn{color:#2E7D32} table.trend .up{color:var(--red)}
+.cmp-tools{display:flex;justify-content:flex-end;margin:-6px 0 10px}
+dl.gloss{margin:0}
+dl.gloss dt{font-weight:700;font-size:14px;margin-top:10px}
+dl.gloss dt:first-child{margin-top:0}
+dl.gloss dd{margin:2px 0 0;font-size:13.5px;line-height:1.6;color:var(--text-secondary);word-break:keep-all}
+table.map-t{width:100%;border-collapse:collapse;font-size:13px}
+.notes>div{min-width:0}
+table.map-t{table-layout:fixed}
+table.map-t th:nth-child(1),table.map-t td:nth-child(1){width:40%}
+table.map-t th:nth-child(2),table.map-t td:nth-child(2){width:34%}
+table.map-t td,table.map-t th{word-break:keep-all;overflow-wrap:anywhere}
+table.map-t th,table.map-t td{padding:6px 8px;border-bottom:1px solid var(--border-subtle);text-align:left;vertical-align:top}
+table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
+.cite-box{margin-top:10px;padding:10px 12px;background:var(--warm-100);border-radius:10px;font-size:13px;line-height:1.6;word-break:keep-all}
+.cite-box button{margin-top:8px}
+</style>
+</head>
+<body data-gas="co2">
+
+<header class="top">
+  <div class="wrap top-in">
+    <div class="brand"><b>온실가스 포털</b><span>지자체별 온실가스 배출량 및 농도 <em>(국제 공개 데이터 및 대기 역추적 기법에 기반한 추정 데이터)</em></span></div>
+    <nav class="main" aria-label="주 메뉴">
+      <a href="#dashboard" class="active">대시보드</a>
+      <a href="#compare">시도 비교</a>
+      <a href="#about">데이터·방법</a>
+      <a href="info.html">주요 정보</a>
+    </nav>
+  </div>
+  <div class="wrap brand-sub">지자체별 온실가스 배출량 및 농도 <em>(국제 공개 데이터 및 대기 역추적 기법에 기반한 추정 데이터)</em></div>
+</header>
+
+<main class="wrap" id="app">
+  <div class="ig-credit">본 정보는 기상청의 국가연구개발과제 지원과 국립환경과학원의 지원을 받아 연세대학교 미기상학 연구실에서 개발하였습니다.<br>
+    관련 문의 및 수정 제안: 연세대학교 미기상학 연구실 (<a href="https://eapl.yonsei.ac.kr" target="_blank" rel="noopener">https://eapl.yonsei.ac.kr</a> / <a href="mailto:jhong@yonsei.ac.kr">jhong@yonsei.ac.kr</a>) · <a href="mailto:jhong@yonsei.ac.kr?subject=%5B%EC%98%A8%EC%8B%A4%EA%B0%80%EC%8A%A4%20%ED%8F%AC%ED%84%B8%5D%20%EC%9D%98%EA%B2%AC%C2%B7%EC%88%98%EC%A0%95%20%EC%A0%9C%EC%95%88&body=%EC%A7%80%EC%97%AD%28%EC%8B%9C%EB%8F%84%C2%B7%EC%8B%9C%EA%B5%B0%EA%B5%AC%29%3A%0A%EA%B8%B0%EC%B2%B4%28CO2%C2%B7CH4%C2%B7N2O%29%3A%0A%EC%97%B0%EB%8F%84%3A%0A%EB%82%B4%EC%9A%A9%3A%0A">의견 보내기</a></div>
+  <div class="disclaim" role="note"><b>연구용 추정치</b> · 이 사이트의 값은 대기 관측 기반 추정(대기 역산)으로 계산한 연구 결과이며 국가 공식 통계가 아닙니다. 국가 온실가스 통계는 <a href="https://www.gir.go.kr" target="_blank" rel="noopener">온실가스종합정보센터(GIR)</a>에서 확인하세요.</div>
+  <section id="dashboard">
+    <div class="gasbar">
+      <div class="gas-switch" role="group" aria-label="온실가스 선택">
+        <button class="gas-btn" data-gas="co2" aria-pressed="true">
+          <span class="sym">CO₂</span>
+          <span><span class="t">이산화탄소</span><br><span class="d">배출량 · 생태계 흡수량 · 순배출량 · 농도</span></span>
+        </button>
+        <button class="gas-btn" data-gas="ch4" aria-pressed="false">
+          <span class="sym">CH₄</span>
+          <span><span class="t">메탄</span><br><span class="d">배출량 · CO₂ 환산량 · 농도</span></span>
+        </button>
+        <button class="gas-btn" data-gas="n2o" aria-pressed="false" hidden>
+          <span class="sym">N₂O</span>
+          <span><span class="t">아산화질소</span><br><span class="d">배출량 · CO₂ 환산량 (EDGAR 인벤토리)</span></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="filters">
+      <div class="f"><label for="selSido">지역</label><select id="selSido" aria-label="시도"></select><select id="selSgg" aria-label="시군구" hidden></select></div>
+      <div class="f"><label for="selYear">연도</label><select id="selYear" aria-label="연도"></select></div>
+      <div class="f" id="fPeriod"><span class="lab">기간</span><div class="seg" id="segPeriod"></div></div>
+    </div>
+    <div class="alert" id="n2oNote" role="note" hidden></div>
+    <div class="alert" id="sggNote" role="note" hidden></div>
+
+    <div class="grid-main">
+      <div class="card">
+        <div class="card-head">
+          <div><h3 id="mapTitle">시도별 분포</h3><div class="sub"><span id="mapSub"></span> <button type="button" class="linkbtn" id="btnBack" hidden>← 전국 지도로</button></div></div>
+          <div class="seg" id="segMetric"></div>
+        </div>
+        <svg id="map" role="img" aria-label="시도별 단계구분도"></svg>
+        <div class="colorbar">
+          <div class="bar" id="cbBar"></div>
+          <div class="ticks num"><span id="cbMin"></span><span id="cbMid"></span><span id="cbMax"></span></div>
+          <div class="cap" id="cbCap"></div>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="region-head"><h1 id="regName">전국</h1><span class="ctx" id="regCtx"></span></div>
+        <div class="kpis" id="kpis"></div>
+        <div class="card" id="qCard">
+          <div class="card-head"><div><h3 id="qTitle">분기별 배출량</h3><div class="sub" id="qSub"></div></div></div>
+          <div class="chart-box"><canvas id="chQ"></canvas></div>
+        </div>
+        <div class="card" id="concCard">
+          <div class="card-head"><div><h3 id="cTitle">분기별 지표 농도</h3><div class="sub" id="cSub"></div></div></div>
+          <div class="chart-box short"><canvas id="chC"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card insight" id="insight">
+      <div class="card-head"><div><h3 id="insTitle">한눈에 보기</h3><div class="sub" id="insSub"></div></div></div>
+      <div class="ins-cols" id="insCols"></div>
+      <p class="ins-note" id="insSmall" hidden></p>
+      <p class="ins-foot">이 설명은 화면의 데이터에서 자동으로 만든 문장입니다. 생태계 흡수량은 산림뿐 아니라 농경지와 기타 식생의 광합성과 호흡을 모두 포함한 결과입니다. 부문 구분은 EDGAR 통계의 구성을 따르고, 시설 이름은 2020년 가동 기준 주요 시설 목록(발전소·제철소·정유·석유화학·시멘트·소각장·매립지·하수처리장·공항)에서 가져왔습니다. 개별 시설의 배출량을 뜻하지는 않습니다.</p>
+    </div>
+    <div class="card" id="trendCard">
+      <div class="card-head"><div><h3 id="trTitle">연도별 추이</h3><div class="sub" id="trSub"></div></div></div>
+      <div class="tablewrap"><table class="trend" id="trend"></table></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><div><h3 id="secTitle">부문별 배출량</h3><div class="sub" id="secSub"></div></div></div>
+        <div class="sec-cols" id="secCols"></div>
+      </div>
+      <div class="card" id="monthlyCard">
+        <div class="card-head"><div><h3 id="mTitle">분기별 배출량</h3><div class="sub" id="mSub"></div></div></div>
+        <div class="chart-box short"><canvas id="chM"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <h2 class="sec" id="cmpTitle">시도 비교</h2>
+    <p class="secdesc" id="cmpDesc"></p>
+    <div class="cmp-tools"><button type="button" class="btn-sm" id="btnCsv">CSV 내려받기 (모든 연도)</button></div>
+    <div class="card flush"><div class="tablewrap"><table id="cmp"></table></div></div>
+  </section>
+
+  <section id="about">
+    <h2 class="sec">데이터·방법</h2>
+    <p class="secdesc">연속 고정밀 관측 농도를 WRF-Chem(v4.4)/DART(v9.8.0) 자료동화 체계로 역추정한 결과 · 국가 온실가스 인벤토리(상향식 통계)와 산정 방식이 다름</p>
+    <div class="caution" role="note">
+      <b>유의 사항</b>
+      <ul>
+        <li>EDGAR를 초기 추정 데이터로 활용 → 국가 온실가스 통계와 다를 수 있음</li>
+        <li>자료동화 기반 대기 역추적 결과는 불확실성 내포</li>
+      </ul>
+    </div>
+    <div class="card refs">
+      <div class="refs-head"><span class="tag">참고문헌</span><span>역산 체계와 데이터의 출처 논문 · 데이터 인용 시 함께 표기</span></div>
+      <ol>
+        <li>
+          <span class="role">역산 체계</span>
+          Kwon, D., B. Koo, J. Lee, J. Kim, J. Ahn, J. Hong, E. Saikawa, A. Avramov, C. Shim, J.-W. Hong, D. Shin, S. Li, S. Kim, and S. Joo (2026)
+          <a href="https://gmd.copernicus.org/articles/19/7325/2026/" target="_blank" rel="noopener">Regional CO<sub>2</sub> and CH<sub>4</sub> inversion system using WRF-Chem(v4.4)/DART(v9.8.0) and continuous high-precision observations over the Korean Peninsula</a>,
+          <i>Geoscientific Model Development</i>, 19, 7325–7347, <a href="https://doi.org/10.5194/gmd-19-7325-2026" target="_blank" rel="noopener">https://doi.org/10.5194/gmd-19-7325-2026</a>.
+        </li>
+        <li>
+          <span class="role">공개 데이터</span>
+          Hong, J., C. Shim, B. Koo, D. Kwon, E. Saikawa, and A. Avramov (2026)
+          <a href="https://www.sciencedirect.com/science/article/pii/S2352340926004208" target="_blank" rel="noopener">Datasets for top-down estimates of sectoral CO<sub>2</sub> and CH<sub>4</sub> emissions, terrestrial and ocean carbon exchange, and atmospheric concentrations over the Korean Peninsula</a>,
+          <i>Data in Brief</i>, 67, 112868.
+        </li>
+      </ol>
+    </div>
+    <div class="card notes">
+      <div>
+        <h4>데이터</h4>
+        <ul>
+          <li>모형: WRF-Chem/DART 앙상블 자료동화 역산, 수평 격자 9 km</li>
+          <li>배출량·생태계 흡수량·농도(2015–2020년): 매시 역산 산출물의 월평균을 분기로 묶은 값</li>
+          <li>2019·2020년 값: 분기 공개본(Zenodo)과 처리 방식이 달라 생태계 흡수량·농도는 공개본과 차이 가능</li>
+          <li>분기 값: 분기 평균 배출 속도의 연환산(t/yr) · 연 값: 네 분기 평균</li>
+          <li>부문 구분(2019·2020년만): EDGAR 부문별 사전 배출량 × 역산 보정 비율(사후/사전). 분기 공개본의 부문 비율 적용</li>
+          <li>생태계 흡수량: NEE = GEE(광합성, 흡수) + RES(호흡, 배출). <b>산림·농경지·기타 식생의 광합성과 호흡 모두 포함</b>(산림 흡수량만이 아님). 음수 = 순흡수, 양수 = 순배출</li>
+          <li>농도: 모형 최하층 분기 평균</li>
+          <li id="mloNote" hidden>마우나로아 농도: 하와이 마우나로아 관측소 월평균 CO₂의 분기 평균(배경대기 비교용)</li>
+          <li>불확실성 표시: 값 대비 상대 비율(표준편차 ÷ 값 × 100, %)</li>
+          <li>농도 불확실성(2019·2020년만): 앙상블 표준편차의 지역 평균</li>
+          <li>배출량 불확실성(2019·2020년만): 격자별 앙상블 표준편차의 제곱합 제곱근(격자 오차 독립 가정). 전국 값은 시도 값의 제곱합 제곱근, 연 값은 네 분기 평균</li>
+          <li>N₂O: 역산 대상 아님. EDGAR 격자 인벤토리(0.1°, 연 단위) 사용. CO₂ 환산 GWP₁₀₀ = 265</li>
+          <li>2025년: 월별 역산 산출물 기반 배출량·생태계 흡수량(CO₂)만 제공(부문·농도·불확실성 없음)</li>
+          <li>2025년 생태계 흡수량: 2019·2020년 평균 일변화(MDV) 보정량 적용(보정량 = 매시 산출물 − 6시간 간격 산출물). 참고용</li>
+          <li>2025년 배출량: 처리 버전이 2015–2020년과 달라 연도 간 비교는 참고용</li>
+        </ul>
+      </div>
+      <div>
+        <h4>지역별 집계 방법</h4>
+        <ul>
+          <li>시도 경계: 2018년 시군구 경계를 17개 시도로 병합(군위군은 경상북도)</li>
+          <li>시군구: 250개(2018년 경계). 특별시·광역시의 구·군, 도에 속한 시의 구까지 표시(세종특별자치시는 시 전체)</li>
+          <li>시도 값 = 소속 시군구 값의 합</li>
+          <li>격자(9 km, 약 81 km²)보다 작은 지역: 이웃 지역 값과 구분 불가, 참고용</li>
+          <li>배출량·생태계 흡수량: 격자 값을 육지 면적 비율로 배분해 합산</li>
+          <li>농도: 격자와 지역이 겹치는 면적 가중 평균</li>
+          <li>순배출량 = 인위적 배출량 + 생태계 흡수량(해양 교환 제외). 국가 통계·NDC의 순배출량(모든 온실가스 + LULUCF 회계)과 다른 개념</li>
+          <li>CH₄의 CO₂ 환산: GWP₁₀₀ = 28</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card notes">
+      <div>
+        <h4>용어 풀이</h4>
+        <dl class="gloss">
+          <dt>대기 역산 (대기 관측 기반 추정 · 대기 역추적)</dt><dd>관측한 대기 농도와 대기 수송 모형으로 배출·흡수량을 거꾸로 추정하는 방법. 이 사이트에서는 세 표현을 같은 뜻으로 사용</dd>
+          <dt>사전 추정 · 사후 추정</dt><dd>사전 = 관측 반영 전 초기값(EDGAR) · 사후 = 관측 농도로 보정한 값(화면의 배출량)</dd>
+          <dt>생태계 흡수량 (NEE)</dt><dd>식생의 광합성 흡수와 호흡 배출의 차이. 산림·농경지·기타 식생 포함. 음수 = 순흡수</dd>
+          <dt>CO₂ 환산 (GWP₁₀₀)</dt><dd>기체별 100년 온난화 효과를 CO₂ 양으로 바꾼 값. CH₄ = 28, N₂O = 265</dd>
+          <dt>배경농도</dt><dd>지역 배출 영향이 적은 대기의 농도. 지역 배출이 더한 농도를 가늠하는 기준</dd>
+          <dt>ppm · ppb</dt><dd>공기 분자 100만 개 · 10억 개 가운데 해당 기체 분자의 수</dd>
+          <dt>Mt · kt</dt><dd>Mt = 백만 톤, kt = 천 톤</dd>
+        </dl>
+      </div>
+      <div>
+        <h4>자주 묻는 질문</h4>
+        <dl class="gloss">
+          <dt>왜 국가 온실가스 통계와 숫자가 다른가요?</dt><dd>산정 방식이 다름. 국가 통계 = 활동자료 × 배출계수(상향식), 이 사이트 = 대기 관측으로 보정한 추정(하향식). 포함 기체와 경계(LULUCF·해양)도 다름</dd>
+          <dt>우리 동네 값은 얼마나 믿을 수 있나요?</dt><dd>9 km 격자 기반 추정. 격자보다 작은 시군구는 이웃 지역과 구분되지 않아 참고용. 2019·2020년은 불확실성(±%)을 함께 확인</dd>
+          <dt>화면의 순배출량이 NDC의 순배출량인가요?</dt><dd>아님. 화면의 순배출량 = CO₂ 배출량 + 생태계 순교환량(자연 흡수 포함). NDC·국가 통계의 순배출량 = 모든 온실가스 + LULUCF 흡수원 회계</dd>
+          <dt>생태계 흡수량이 크면 배출을 덜 줄여도 되나요?</dt><dd>아님. 흡수량은 날씨에 따라 해마다 크게 달라지고, 국가 감축 회계의 흡수원과 다른 개념</dd>
+          <dt>시설 이름이 나오면 그 시설의 배출량인가요?</dt><dd>아님. 지역에 있는 주요 시설의 위치 정보일 뿐, 배출량은 지역 전체 값</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="card notes">
+      <div>
+        <h4>활용 범위와 인용</h4>
+        <ul>
+          <li>활용 가능: 국가·지역 인벤토리 검증, 배출 추세 확인, 배출 집중 지역 파악, 관측망 계획</li>
+          <li>활용 부적합: 배출권 할당·정산, 지자체 감축 실적 평가, 개별 시설 배출량 산정</li>
+          <li>국가 공식 통계: <a href="https://www.gir.go.kr" target="_blank" rel="noopener">온실가스종합정보센터(GIR)</a></li>
+          <li>값을 인용할 때는 위 참고문헌 두 편과 아래 문구를 함께 표기</li>
+        </ul>
+        <div class="cite-box"><span id="citeText">연세대학교 미기상학 연구실 (2026) 온실가스 포털: 지자체별 온실가스 배출량 및 농도 — WRF-Chem/DART 대기 역산 연구용 추정치. https://jinkyuhong.github.io/ghg-korea-web/ (접속일)</span><br><button type="button" class="btn-sm" id="btnCite">인용 문구 복사</button></div>
+        <ul style="margin-top:12px">
+          <li>공유 링크: 지역·기체·연도를 고르면 주소창 주소에 선택이 담김(그대로 복사해 공유)</li>
+          <li>데이터 내려받기: 시도 비교 표의 "CSV 내려받기" 버튼(현재 범위의 모든 연도, 연평균)</li>
+        </ul>
+      </div>
+      <div>
+        <h4>부문 대응표 (EDGAR → IPCC 2006 분류)</h4>
+        <table class="map-t">
+          <thead><tr><th>화면 부문</th><th>EDGAR</th><th>IPCC 2006</th></tr></thead>
+          <tbody>
+            <tr><td>발전·열 생산</td><td>ENE</td><td>1.A.1.a</td></tr>
+            <tr><td>정유·연료 전환</td><td>REF_TRF</td><td>1.A.1.b–c</td></tr>
+            <tr><td>제조업 연소</td><td>IND</td><td>1.A.2</td></tr>
+            <tr><td>항공</td><td>TNR_Aviation</td><td>1.A.3.a</td></tr>
+            <tr><td>도로 수송</td><td>TRO</td><td>1.A.3.b</td></tr>
+            <tr><td>비도로 수송(철도 등)</td><td>TNR_Other</td><td>1.A.3.c, 1.A.3.e</td></tr>
+            <tr><td>선박</td><td>TNR_Ship</td><td>1.A.3.d</td></tr>
+            <tr><td>건물(가정·상업)</td><td>RCO</td><td>1.A.4</td></tr>
+            <tr><td>연료 생산·탈루</td><td>PRO</td><td>1.B</td></tr>
+            <tr><td>비금속 광물(시멘트 등)</td><td>NMM</td><td>2.A</td></tr>
+            <tr><td>화학 공정</td><td>CHE</td><td>2.B</td></tr>
+            <tr><td>철강 · 비철금속</td><td>IRO · NFE</td><td>2.C</td></tr>
+            <tr><td>연료의 비에너지 이용 · 용제·제품 사용</td><td>NEU · PRU_SOL</td><td>2.D–2.G</td></tr>
+            <tr><td>장내 발효 · 분뇨 처리</td><td>ENF · MNM</td><td>3.A · 3.B</td></tr>
+            <tr><td>농경지(벼 재배·토양)</td><td>AGS</td><td>3.C · 3.D</td></tr>
+            <tr><td>매립 · 폐기물 소각 · 하·폐수 처리</td><td>SWD_LDF · SWD_INC · WWT</td><td>4.A · 4.C · 4.D</td></tr>
+          </tbody>
+        </table>
+        <p style="margin-top:8px;font-size:12.5px;color:var(--text-tertiary)">대략적 대응. EDGAR가 여러 IPCC 코드를 묶은 부문은 세부 비교 불가</p>
+      </div>
+    </div>
+    <footer>데이터: WRF-Chem/DART 대기 역산 (Kwon et al., 2026; Hong et al., 2026) · 지도 경계: 2018년 행정구역 · 연구용 추정치(공식 통계 아님) · 데이터 갱신 2026-10-27(2015–2020년 매시 산출물 반영)</footer>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+(async function(){
+const $=s=>document.querySelector(s);
+let D,G;
+try{
+  [D,G]=await Promise.all(['data/sido_data.json','data/sido.geojson'].map(u=>fetch(u+'?v=20261203a',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(u);return r.json()})));
+}catch(e){
+  $('#app').innerHTML='<div class="err"><b>데이터를 불러오지 못했습니다.</b><br>data/sido_data.json, data/sido.geojson 파일이 같은 저장소에 있는지 확인해 주세요.<br>(PC에서 미리 볼 때는 폴더에서 <code>python3 -m http.server</code> 실행 후 http://localhost:8000 으로 접속)</div>';
+  return;
+}
+
+/* ───────── 상수 ───────── */
+const D0=D, G0=G;       // 전국(시도 17개) 데이터. D·G 는 '지금 보고 있는 범위'의 데이터로, 시도를 고르면 그 시도의 시군구 데이터로 바뀐다(D.pi = 시도 순번)
+const N=D.sido.length, YEARS=D.meta.years.map(String), GWP=28, GWP_N2O=265;
+const W=D.sido.map(s=>s.w), WSUM=W.reduce((a,b)=>a+b,0);
+const GAS={co2:{sym:'CO₂',name:'이산화탄소',concUnit:'ppm',concDp:1},ch4:{sym:'CH₄',name:'메탄',concUnit:'ppb',concDp:0},n2o:{sym:'N₂O',name:'아산화질소'}};
+const SECTOR={
+  ENE:'발전·열 생산',REF:'정유·연료 전환',IND:'제조업 연소',RCO:'건물(가정·상업)',TRO:'도로 수송',TNR:'비도로 수송(철도 등)',
+  SHI:'선박',AIR:'항공',PRO:'연료 생산·탈루',
+  NMM:'비금속 광물(시멘트 등)',CHE:'화학 공정',IRO:'철강',NFE:'비철금속',NEU:'연료의 비에너지 이용',PRU:'용제·제품 사용',
+  AGS:{co2:'농경지 토양',ch4:'농경지(벼 재배 등)',n2o:'농경지 토양(비료 등 직접 배출)'},N2O:'농업 간접 배출(용탈·유출·휘산)',IDE:'대기 침적에 따른 간접 배출',ENF:'가축 장내 발효',MNM:'가축 분뇨',AWB:'농업 잔재물 소각',
+  SWD:'폐기물 소각',INC:'폐기물 소각',LDF:'매립',WWT:'하·폐수 처리'};
+const AVIATION=['CDS','CRS','LTO','SPS'];
+const GROUPS=[['에너지',['ENE','REF','IND','RCO','TRO','TNR','SHI','AIR','PRO']],
+              ['산업공정 및 제품 사용',['NMM','CHE','IRO','NFE','NEU','PRU']],
+              ['농업',['AGS','N2O','ENF','MNM','AWB']],
+              ['폐기물',['SWD','INC','LDF','WWT']],
+              ['기타',['IDE']]];
+// N₂O: 역산 결과가 아닌 EDGAR 인벤토리(연 단위). 분기 구조에 맞춰 같은 연 값을 넣어 공통 코드로 처리
+const HAS_N2O=!!(D.n2o&&YEARS.every(y=>D.n2o.years.includes(+y)));    // 부문 구성은 EDGAR 부문 파일이 있는 해에만
+if(HAS_N2O){
+  YEARS.forEach(y=>{const t=D.n2o.total[D.n2o.years.indexOf(+y)]; D.quarterly[y].n2o={emis:[t,t,t,t]}; if(D.n2o.sec&&D.n2o.sec[y]) D.quarterly[y].n2o.sec=[0,1,2,3].map(()=>D.n2o.sec[y]);});
+  D.meta.sectors.n2o=D.n2o.sectors;
+  document.querySelector('.gas-btn[data-gas="n2o"]').hidden=false;
+}
+const isInv=g=>g==='n2o';
+if(D.mlo&&D.mlo.co2) $('#mloNote').hidden=false;
+const HAS_SD=YEARS.some(y=>['co2','ch4'].every(g=>D.quarterly[y][g].emis_sd));    // 불확실성은 공개본이 있는 해(2019·2020)에만
+const DETAIL_YEARS=(D.meta.detail_years||[]).map(String);                            // 부문 구성·불확실성이 있는 해
+// 분기 공개본이 없는 해(예: 2025년): 월별 산출물에서 만든 배출량만 있는 '부분 데이터' 연도
+const XQ=D.extra_quarterly||{}, XYEARS=Object.keys(XQ).sort();
+XYEARS.forEach(y=>{D.quarterly[y]={}; ['co2','ch4'].forEach(g=>{if(XQ[y][g+'_emis']){D.quarterly[y][g]={emis:XQ[y][g+'_emis']}; if(XQ[y][g+'_nee'])D.quarterly[y][g].nee=XQ[y][g+'_nee'];}});});
+const ALLY=YEARS.concat(XYEARS).sort();
+const has=(g,k,y)=>{k=k==='net'?'nee':(k==='share'||k==='eq')?'emis':k; return !!(D.quarterly[y]&&D.quarterly[y][g]&&D.quarterly[y][g][k]);};
+const yearsOf=g=>ALLY.filter(y=>has(g,'emis',y));
+const st={gas:'co2',prov:-1,sido:-1,year:YEARS.includes('2020')?'2020':YEARS[YEARS.length-1],period:'a',metric:'emis',sort:{k:'emis',dir:-1}};
+
+/* ───────── 값 조회 ───────── */
+const isConc=k=>k.startsWith('conc');
+function qv(gas,key,yr,q,i,ds=D){        // 분기 q, 지역 i(-1 = 보고 있는 범위 전체: 전국 또는 선택한 시도)
+  if(i<0&&ds.pi!=null) return qv(gas,key,yr,q,ds.pi,D0);     // 시군구 화면의 '전체' = 그 시도의 값
+  const row=ds.quarterly[yr][gas][key][q];
+  if(i>=0) return row[i];
+  if(isConc(key)) return row.reduce((a,v,j)=>a+v*W[j],0)/WSUM;
+  if(key==='emis_sd') return Math.sqrt(row.reduce((a,b)=>a+b*b,0));   // 독립 가정: 제곱합의 제곱근
+  return row.reduce((a,b)=>a+b,0);
+}
+function val(gas,key,yr,p,i,ds=D){        // p='a'(연평균) 또는 0..3
+  if(key==='net') return val(gas,'emis',yr,p,i,ds)+val(gas,'nee',yr,p,i,ds);
+  if(p!=='a') return qv(gas,key,yr,p,i,ds);
+  return [0,1,2,3].reduce((a,q)=>a+qv(gas,key,yr,q,i,ds),0)/4;
+}
+function sectors(gas,yr,p,i,ds=D){
+  if(i<0&&ds.pi!=null) return sectors(gas,yr,p,ds.pi,D0);
+  const names=D0.meta.sectors[gas], qs=p==='a'?[0,1,2,3]:[p], out={};
+  names.forEach((s,k)=>{
+    let v=0;
+    qs.forEach(q=>{const sec=ds.quarterly[yr][gas].sec[q]; v+= i>=0?sec[i][k]:sec.reduce((a,r)=>a+r[k],0);});
+    const key=AVIATION.includes(s)?'AIR':s; out[key]=(out[key]||0)+v/qs.length;
+  });
+  return out;
+}
+
+/* ───────── 표기 ───────── */
+const nf=(v,d)=>v.toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+function fluxUnit(gas,maxAbs){        // 값 크기에 맞춘 단위(시군구처럼 작은 값은 kt·t 로)
+  if(gas==='co2') return maxAbs>=1e6?{div:1e6,u:'Mt',dp:maxAbs>=1e7?1:2}:{div:1e3,u:'kt',dp:maxAbs>=1e5?0:1};
+  if(maxAbs>=1e3) return {div:1e3,u:'kt',dp:maxAbs>=1e5?0:maxAbs>=1e4?1:2};
+  return {div:1,u:'t',dp:maxAbs>=100?0:1};
+}
+const eqFmt=eq=>eq>=1e6?[nf(eq/1e6,eq>=1e7?1:2),'Mt CO₂eq/yr']:[nf(eq/1e3,eq>=1e5?0:1),'kt CO₂eq/yr'];
+function fFlux(v,gas,ref){ const U=fluxUnit(gas,Math.abs(ref??v)); return {t:nf(v/U.div,U.dp),u:`${U.u} ${GAS[gas].sym}/yr`,U}; }
+const pName=p=>p==='a'?'연평균':`${p+1}분기`;
+const inProv=()=>D.pi!=null, provName=()=>D0.sido[D.pi].name, provShort=()=>D0.sido[D.pi].short;
+const rName=i=>i<0?(inProv()?provName():'전국'):(inProv()?`${provName()} ${D.sido[i].name}`:D.sido[i].name);
+const unitWord=()=>inProv()?'시군구':'시도';
+const upShort=()=>inProv()?provShort():'전국';      // 선택한 지역이 속한 상위 범위 이름
+// 하위 구역이 하나뿐인 세종특별자치시만 나누지 않고 시 전체로 보여 준다(특별시·광역시는 구·군까지 표시)
+const NOSPLIT=new Set(['29']);
+const canSplit=i=>!NOSPLIT.has(D0.sido[i].code);
+// 열(지역) 방향 합계 도우미: 시군구 화면의 '전체'는 전국 데이터의 그 시도 값을 쓴다
+const pickCol=(rowSub,rowMain,i)=>i>=0?rowSub[i]:(inProv()?rowMain[D.pi]:rowSub.reduce((a,b)=>a+b,0));
+const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
+function delta(cur,prev,unitAbs){
+  if(prev==null) return '';
+  const d=cur-prev; if(unitAbs) return `<span class="delta ${d>0?'up':'down'}">${d>0?'▲':'▼'} ${unitAbs(Math.abs(d))}</span>`;
+  const pct=d/Math.abs(prev)*100; if(!isFinite(pct)) return '';
+  return `<span class="delta ${d>0?'up':'down'}">${d>0?'▲':'▼'} ${nf(Math.abs(pct),1)}%</span>`;
+}
+
+/* ───────── 색 ───────── */
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>'#'+hex(a).map((v,i)=>Math.round(v+(hex(b)[i]-v)*t).toString(16).padStart(2,'0')).join('');
+function ramp(stops,t){t=Math.max(0,Math.min(1,t));const n=stops.length-1,i=Math.min(n-1,Math.floor(t*n));return mix(stops[i],stops[i+1],t*n-i);}
+const WARM=['#E9E4D9','#BEB9B0','#43474D','#111111'];   // 값 지도: 웜 그레이 → 검정
+const RAMP={co2:WARM,ch4:WARM,n2o:WARM,
+            div:['#0B6B2E','#8CD3A3','#F0ECE4','#FE8A87','#C4110F'],   // 음(순흡수)=초록, 0=웜 그레이, 양(순배출)=빨강
+            sd:['#F3F5F7','#C3CAD3','#5B6675','#212731']}   // 불확실성 지도: 푸른 기의 회색(값 지도와 구분)   // 불확실성 = 무채색;   // 음(흡수)=파랑, 0=회색, 양(배출)=빨강
+
+/* ───────── 컨트롤 ───────── */
+function seg(el,opts,cur,on){
+  el.innerHTML=opts.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${String(v)===String(cur)}">${l}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button'); if(b) on(b.dataset.v);};
+}
+const sel=$('#selSido'), selG=$('#selSgg');
+sel.innerHTML=`<option value="-1">전국</option>`+D0.sido.map((s,i)=>`<option value="${i}">${s.name}</option>`).join('');
+sel.onchange=()=>chooseSido(+sel.value);
+async function chooseSido(i){            // 시도 → 시군구 화면으로, 세종 → 전국 지도에서 그 시만 선택
+  if(i>=0&&canSplit(i)) return setProv(i);
+  if(inProv()) await setProv(-1);
+  st.sido=i; render();
+}
+selG.onchange=()=>{st.sido=+selG.value;render();};
+$('#btnBack').onclick=()=>setProv(-1);
+// 시도를 고르면 그 시도의 시군구 데이터·경계를 불러와 화면 범위를 바꾼다
+const subCache={};
+function prepSub(ds,pi){
+  ds.pi=pi; ds.meta=D0.meta; ds.mlo=D0.mlo;
+  if(HAS_N2O&&ds.n2o) YEARS.forEach(y=>{const t=ds.n2o.total[ds.n2o.years.indexOf(+y)]; ds.quarterly[y].n2o={emis:[t,t,t,t]}; if(ds.n2o.sec&&ds.n2o.sec[y]) ds.quarterly[y].n2o.sec=[0,1,2,3].map(()=>ds.n2o.sec[y]);});
+  const xq=ds.extra_quarterly||{};
+  Object.keys(xq).forEach(y=>{ds.quarterly[y]={}; ['co2','ch4'].forEach(g=>{if(xq[y][g+'_emis']){ds.quarterly[y][g]={emis:xq[y][g+'_emis']}; if(xq[y][g+'_nee'])ds.quarterly[y][g].nee=xq[y][g+'_nee'];}});});
+  return ds;
+}
+let provSeq=0;
+async function setProv(p){
+  const seq=++provSeq;
+  if(p<0){ D=D0; G=G0; }
+  else{
+    const code=D0.sido[p].code;
+    if(!subCache[p]){
+      try{
+        const [d,g]=await Promise.all(['json','geojson'].map(x=>fetch(`data/sigungu/${code}.${x}?v=20261203a`,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(code);return r.json()})));
+        subCache[p]={d:prepSub(d,p),g};
+      }catch(e){ console.error('시군구 데이터를 불러오지 못했습니다',e); sel.value=st.prov; return; }
+    }
+    if(seq!==provSeq) return;            // 더 나중에 고른 시도가 있으면 무시
+    D=subCache[p].d; G=subCache[p].g;
+  }
+  st.prov=p; st.sido=-1;
+  selG.innerHTML=p<0?'':`<option value="-1">전체 (${D.sido.length}개 시군구)</option>`+D.sido.map((u,i)=>`<option value="${i}">${u.name}</option>`).join('');
+  buildMap(); render();
+}
+document.querySelectorAll('.gas-btn').forEach(b=>b.onclick=()=>{st.gas=b.dataset.gas; if(st.gas!=='co2'&&st.metric==='nee')st.metric='emis'; if(isInv(st.gas)){st.metric='emis';st.period='a';} if(!has(st.gas,'emis',st.year))st.year=yearsOf(st.gas).slice(-1)[0]; st.sort={k:'emis',dir:-1}; render();});
+
+/* ───────── 지도 ───────── */
+const svg=$('#map'), tip=$('#tip');
+let paths=[];
+function pick(i){ if(!inProv()&&canSplit(i)) return setProv(i); st.sido=(st.sido===i?-1:i); render(); }   // 전국 지도: 도는 시군구 화면으로, 특별시·광역시는 선택 / 시군구 지도: 시군구 선택
+function buildMap(){
+  // 전국은 고정 범위, 시도 화면은 그 시도 경계에 맞춘 범위
+  let LON0=124.55, LAT1=38.72, LON1=131.0, LAT0=33.05;
+  const polysOf=f=>f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;
+  if(inProv()){
+    LON0=LAT0=1e9; LON1=LAT1=-1e9;
+    G.features.forEach(f=>polysOf(f).forEach(p=>p[0].forEach(([x,y])=>{LON0=Math.min(LON0,x);LON1=Math.max(LON1,x);LAT0=Math.min(LAT0,y);LAT1=Math.max(LAT1,y);})));
+    const px=(LON1-LON0)*.04+.005, py=(LAT1-LAT0)*.04+.005; LON0-=px;LON1+=px;LAT0-=py;LAT1+=py;
+  }
+  const K=Math.cos((LAT0+LAT1)/2*Math.PI/180), S=Math.min(522/((LON1-LON0)*K),567/(LAT1-LAT0));
+  svg.setAttribute('viewBox',`0 0 ${((LON1-LON0)*K*S).toFixed(0)} ${((LAT1-LAT0)*S).toFixed(0)}`);
+  const P=([x,y])=>`${((x-LON0)*K*S).toFixed(1)},${((LAT1-y)*S).toFixed(1)}`;
+  svg.innerHTML=G.features.map(f=>{
+    const d=polysOf(f).map(p=>p.map(r=>'M'+r.map(P).join('L')+'Z').join('')).join('');
+    return `<path d="${d}" data-i="${D.sido.findIndex(u=>u.code===f.properties.code)}" tabindex="0" role="button" aria-label="${f.properties.name}"></path>`;
+  }).join('');
+  paths=[...svg.querySelectorAll('path')]; tip.style.opacity=0;
+  paths.forEach(p=>{
+    const i=+p.dataset.i;
+    p.onclick=()=>pick(i);
+    p.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(i);}};
+    p.onmousemove=e=>{tip.innerHTML=`<b>${D.sido[i].name}</b><br>${metricLabel()} ${metricText(i)}`;tip.style.opacity=1;
+      tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY+14)+'px';};
+    p.onmouseleave=()=>tip.style.opacity=0;
+  });
+}
+buildMap();
+const METRICS={emis:'배출량',nee:'생태계 흡수량',conc:'농도',emis_sd:'배출량 불확실성',conc_sd:'농도 불확실성'};
+const metricLabel=()=>({emis:`${GAS[st.gas].sym} 배출량`,nee:'생태계 흡수량',conc:`${GAS[st.gas].sym} 농도`,emis_sd:`${GAS[st.gas].sym} 배출량 불확실성`,conc_sd:`${GAS[st.gas].sym} 농도 불확실성`})[st.metric];
+const isSd=m=>m.endsWith('_sd');
+// 불확실성은 값 대비 상대 비율(%)로 표시: 표준편차 ÷ 값 × 100
+const rel=(g,m,y,p,i)=>val(g,m,y,p,i)/Math.abs(val(g,m.replace('_sd',''),y,p,i))*100;
+function metricText(i){
+  if(isSd(st.metric)) return `± ${nf(rel(st.gas,st.metric,st.year,st.period,i),1)}%`;
+  const v=val(st.gas,st.metric,st.year,st.period,i);
+  if(isConc(st.metric)) return `${nf(v,GAS[st.gas].concDp)} ${GAS[st.gas].concUnit}`;
+  const f=fFlux(v,st.gas); return `${f.t} ${f.u}`;
+}
+function drawMap(){
+  const g=st.gas, m=st.metric, vals=D.sido.map((_,i)=>isSd(m)?rel(g,m,st.year,st.period,i):val(g,m,st.year,st.period,i));
+  let lo,hi,stops,col;
+  if(m==='nee'){hi=Math.max(...vals.map(Math.abs));lo=-hi;stops=RAMP.div;}
+  else if(m==='emis'){lo=0;hi=Math.max(...vals);stops=RAMP[g];}
+  else if(m==='emis_sd'){lo=0;hi=Math.max(...vals);stops=RAMP.sd;}
+  else{lo=Math.min(...vals);hi=Math.max(...vals);stops=isSd(m)?RAMP.sd:RAMP[g];}
+  col=v=>ramp(stops,(v-lo)/(hi-lo||1));
+  paths.forEach(p=>{const i=+p.dataset.i;p.style.fill=col(vals[i]);p.classList.toggle('sel',i===st.sido);});
+  svg.classList.toggle('sd',isSd(m));
+  const selP=paths.find(p=>+p.dataset.i===st.sido); if(selP) svg.appendChild(selP);   // 선택 경계선을 맨 위로
+  $('#cbBar').style.background=`linear-gradient(to right,${stops.join(',')})`;
+  const t=v=>isSd(m)?'± '+nf(v,1):isConc(m)?nf(v,GAS[g].concDp):fFlux(v,g,hi).t;
+  $('#cbMin').textContent=t(lo); $('#cbMax').textContent=t(hi); $('#cbMid').textContent=m==='nee'?'0':t((lo+hi)/2);
+  const unit=isSd(m)?'%':isConc(m)?GAS[g].concUnit:fFlux(hi,g,hi).u;
+  $('#cbCap').textContent=`${metricLabel()} (${unit})`+(m==='nee'?' · 음수 = 순흡수, 양수 = 순배출':m==='emis_sd'?' · 배출량 대비 상대 비율':m==='conc_sd'?' · 농도 대비 상대 비율':'');
+  $('#mapTitle').textContent=(inProv()?`${provName()} 시군구별`:'시도별')+` ${metricLabel()} · ${st.year}년`+(isInv(g)?'':' '+pName(st.period));
+  $('#mapSub').textContent=(st.metric==='nee'?'산림·농경지·기타 식생의 광합성과 호흡을 모두 포함한 값입니다. ':'')+(inProv()?'시군구를 누르면 해당 지역 값이 표시됩니다.':'시도를 누르면 그 시도의 시군구 지도로 들어갑니다.');
+  $('#btnBack').hidden=!inProv();
+}
+
+/* ───────── KPI ───────── */
+function kpi(k,v,u,s,hero){return `<div class="kpi${hero?' hero':''}"><div class="k">${k}</div><div class="v num">${v}<small>${u}</small></div><div class="s">${s||'&nbsp;'}</div></div>`;}
+function drawKpis(){
+  const g=st.gas,i=st.sido,y=st.year,p=st.period, py=yearsOf(g)[yearsOf(g).indexOf(y)-1];
+  const V=k=>val(g,k,y,p,i), PV=k=>py?val(g,k,py,p,i):null;
+  const yoy=k=>py?`${py}년 대비 ${delta(V(k),PV(k))}`:'';
+  // 비중: 시군구 → 소속 시도 대비, 시도 → 전국 대비, 전국 → 합계 표시
+  const sharePct=k=>i>=0?V(k)/val(g,k,y,p,-1)*100:(inProv()?V(k)/val(g,k,y,p,-1,D0)*100:100);
+  const share=k=>i>=0?`${upShort()}의 ${nf(sharePct(k),1)}%`:(inProv()?`전국의 ${nf(sharePct(k),1)}%`:'17개 시도 합계');
+  const shareTile=()=>kpi(i>=0?`${upShort()} 대비 비중`:'전국 대비 비중',(i>=0||inProv())?nf(sharePct('emis'),1):'100','%',i>=0?`${upShort()} 배출량 중`:(inProv()?'전국 배출량 중':'17개 시도 합계'));
+  const join=(...a)=>a.filter(Boolean).join(' · ');
+  const cd=GAS[g].concDp, cu=GAS[g].concUnit;
+  const partial=!has(g,'conc',y)&&!isInv(g);
+  const concSub=(isInv(g)||partial)?'':join(has(g,'conc_sd',y)?`불확실성 ± ${nf(V('conc_sd')/V('conc')*100,1)}%`:'', py?`${py}년 대비 ${delta(V('conc'),PV('conc'),d=>nf(d,cd)+' '+cu)}`:'');
+  const sdSub=()=>HAS_SD&&has(g,'emis_sd',y)?`불확실성 ± ${nf(V('emis_sd')/V('emis')*100,1)}%`:'';
+  let h='';
+  if(isInv(g)){
+    const e=fFlux(V('emis'),g), eq=V('emis')*GWP_N2O, sv=has(g,'sec',y)?sectors(g,y,p,i):null, top=sv&&Object.entries(sv).sort((a,b)=>b[1]-a[1])[0];
+    const lab=k=>typeof SECTOR[k]==='object'?SECTOR[k][g]:(SECTOR[k]||k);
+    h+=kpi('아산화질소 배출량',e.t,e.u,join(`약 ${tons(V('emis'))}`,yoy('emis')),true);
+    h+=kpi('CO₂ 환산 배출량',...eqFmt(eq),'GWP₁₀₀ = 265 적용');
+    h+=shareTile();
+    h+=top?kpi('최대 배출 부문',nf(top[1]/V('emis')*100,0),'%',lab(top[0])):kpi('최대 배출 부문','–','',`${y}년 부문 데이터 없음`);
+    $('#kpis').innerHTML=h; $('#regName').textContent=rName(i);
+    $('#regCtx').textContent=`${GAS[g].name}(${GAS[g].sym}) · ${y}년 · EDGAR 인벤토리`;
+    return;
+  }
+  if(partial){       // 배출량만 있는 연도
+    const e=fFlux(V('emis'),g), eq=V('emis')*GWP, none=(k,why)=>kpi(k,'–','',why);
+    h+=kpi(g==='co2'?'인위적 배출량':'메탄 배출량',e.t,e.u,join(yoy('emis'),'월별 산출물 기반'),true);
+    if(g==='ch4') h+=kpi('CO₂ 환산 배출량',...eqFmt(eq),'GWP₁₀₀ = 28 적용');
+    h+=shareTile();
+    if(g==='co2'){
+      if(has(g,'nee',y)){ const n=fFlux(V('nee'),g,Math.max(Math.abs(V('emis')),Math.abs(V('nee'))));
+        h+=kpi('생태계 흡수량',n.t,n.u,join(V('nee')<0?'순흡수':'순배출','산림·농경지·기타 식생 포함','2019·2020년 평균 MDV 보정')); }
+      else h+=none('생태계 흡수량',`${y}년 데이터 준비 중`);
+    }
+    h+=none('지표 농도',`${y}년 데이터 없음`);
+    $('#kpis').innerHTML=h; $('#regName').textContent=rName(i);
+    $('#regCtx').textContent=`${GAS[g].name}(${GAS[g].sym}) · ${y}년 ${pName(p)}`+(p==='a'?'':' (연환산)')+(g==='co2'&&has(g,'nee',y)?' · 배출량·흡수량만 제공':' · 배출량만 제공');
+    return;
+  }
+  if(g==='co2'){
+    const ref=Math.max(Math.abs(V('emis')),Math.abs(V('nee')));
+    const e=fFlux(V('emis'),g,ref), n=fFlux(V('nee'),g,ref), net=fFlux(V('net'),g,ref);
+    h+=kpi('순배출량 (배출량 + 흡수량)',net.t,net.u,join(yoy('net'),'국가 통계·NDC의 순배출량과 다른 개념'),true);
+    h+=kpi('인위적 배출량',e.t,e.u,join(`약 ${tons(V('emis'))}`,share('emis'),yoy('emis'),sdSub()));
+    h+=kpi('생태계 흡수량',n.t,n.u,(V('nee')<0?'순흡수':'순배출')+' · 산림·농경지·기타 식생 포함');
+    h+=kpi('지표 농도',nf(V('conc'),cd),cu,concSub);
+  }else{
+    const e=fFlux(V('emis'),g), eq=V('emis')*GWP;
+    h+=kpi('메탄 배출량',e.t,e.u,join(`약 ${tons(V('emis'))}`,yoy('emis'),sdSub()),true);
+    h+=kpi('CO₂ 환산 배출량',...eqFmt(eq),'GWP₁₀₀ = 28 적용');
+    h+=shareTile();
+    h+=kpi('지표 농도',nf(V('conc'),cd),cu,concSub);
+  }
+  $('#kpis').innerHTML=h;
+  $('#regName').textContent=rName(i);
+  $('#regCtx').textContent=`${GAS[g].name}(${GAS[g].sym}) · ${y}년 ${pName(p)}`+(p==='a'?'':' (연환산)');
+}
+
+/* ───────── 차트 ───────── */
+const charts={};
+function mk(id,cfg){charts[id]?.destroy();charts[id]=new Chart($('#'+id),cfg);}
+function baseOpts(unit,extra={}){
+  const ink2=css('--ink-2'),grid=css('--grid');
+  return Object.assign({responsive:true,maintainAspectRatio:false,animation:{duration:250},
+    interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:false,position:'bottom',align:'start',labels:{color:ink2,boxWidth:12,boxHeight:12,usePointStyle:false,font:{size:12.5}}},
+      tooltip:{backgroundColor:'#111111',titleColor:'#fff',bodyColor:'#fff',padding:{x:10,y:8},cornerRadius:6,
+        callbacks:{label:c=>` ${c.dataset.label}: ${c.parsed.y==null?'–':nf(c.parsed.y,c.dataset.dp??1)} ${unit}`}}},
+    scales:{x:{grid:{display:false},border:{color:css('--line-strong')},ticks:{color:ink2,font:{size:12},maxRotation:0,autoSkipPadding:14}},
+      y:{grid:{color:grid},border:{display:false},ticks:{color:ink2,font:{size:12},callback:function(v){const m=Math.max(Math.abs(this.max),Math.abs(this.min));return nf(v,m<1?2:m<10?1:0);}},title:{display:true,text:unit,color:css('--ink-3'),font:{size:12}}}}},extra);
+}
+Chart.defaults.font.family=getComputedStyle(document.body).fontFamily;
+const QL=YEARS.flatMap(y=>[0,1,2,3].map(q=>`${y} ${q+1}분기`));
+const QK=YEARS.flatMap(y=>[0,1,2,3].map(q=>[y,q]));
+function drawAnnualInv(){
+  const g=st.gas,i=st.sido,A=D[g], v=A.years.map((_,k)=>pickCol(A.total[k],D0[g].total[k],i));
+  const U=fluxUnit(g,Math.max(...v)), unit=`${U.u} ${GAS[g].sym}/yr`;
+  mk('chQ',{type:'bar',data:{labels:A.years.map(String),datasets:[{label:`${GAS[g].sym} 배출량`,data:v.map(x=>x/U.div),
+    backgroundColor:A.years.map(y=>String(y)===st.year?css('--accent'):css('--accent-line')),borderRadius:4,maxBarThickness:28,dp:U.dp+1}]},options:baseOpts(unit)});
+  $('#qTitle').textContent=`연도별 ${GAS[g].sym} 배출량`;
+  $('#qSub').textContent=`${rName(i)} · ${A.years[0]}–${A.years[A.years.length-1]}년 · 진한 막대가 선택한 연도`;
+}
+function drawQuarterly(){
+  // 지도 지표에 맞춰 한 그림만 표시: 농도·농도 불확실성 → 지표 농도 그림, 그 밖(배출량·흡수량·배출량 불확실성) → 배출량 그림
+  const showConc=!isInv(st.gas)&&isConc(st.metric);
+  $('#concCard').hidden=!showConc; $('#qCard').hidden=showConc;
+  if(isInv(st.gas)) return drawAnnualInv();
+  const g=st.gas,i=st.sido, e=QK.map(([y,q])=>qv(g,'emis',y,q,i));
+  // 분기 공개본이 없는 해(예: 2025년)는 월별 산출물로 만든 배출량 막대만 덧붙임
+  const xy=XYEARS.filter(y=>has(g,'emis',y)), nBase=e.length;
+  const EL=QL.concat(xy.flatMap(y=>[1,2,3,4].map(q=>`${y} ${q}분기`)));
+  xy.forEach(y=>[0,1,2,3].forEach(q=>e.push(qv(g,'emis',y,q,i))));
+  const barCol=(solid,light)=>e.map((_,k)=>k<nBase?solid:light);
+  const xNote=xy.length?` · 테두리만 있는 막대(${xy.join('·')}년)는 월별 산출물 기반(흡수량은 MDV 보정)`:'';
+  const xBorder={borderColor:'#111111',borderWidth:e.map((_,k)=>k<nBase?0:1.5)};
+  if(g==='co2'){
+    const n=QK.map(([y,q])=>qv(g,'nee',y,q,i)); xy.forEach(y=>[0,1,2,3].forEach(q=>n.push(has(g,'nee',y)?qv(g,'nee',y,q,i):null)));
+    const U=fluxUnit(g,Math.max(...e.map(Math.abs),...n.map(v=>Math.abs(v||0)))), unit=`${U.u} CO₂/yr`;
+    const o=baseOpts(unit); o.plugins.legend.display=true;
+    mk('chQ',{data:{labels:EL,datasets:[
+      {type:'line',label:'순배출량',data:n.map((v,k)=>v==null?null:(e[k]+v)/U.div),borderColor:css('--red'),backgroundColor:css('--red'),borderWidth:2,pointRadius:4,pointBorderColor:css('--surface'),pointBorderWidth:2,dp:U.dp+1,order:0},
+      {type:'bar',label:'인위적 배출량',data:e.map(v=>v/U.div),backgroundColor:barCol(css('--co2'),'#FFFFFF'),...xBorder,borderRadius:4,maxBarThickness:22,dp:U.dp+1,order:1},
+      {type:'bar',label:'생태계 흡수량',data:n.map(v=>v==null?null:v/U.div),backgroundColor:barCol(css('--sink'),'#FFFFFF'),borderColor:css('--sink'),borderWidth:e.map((_,k)=>k<nBase?0:1.5),borderRadius:4,maxBarThickness:22,dp:U.dp+1,order:1}]},options:o});
+    $('#qTitle').textContent='분기별 배출량·생태계 흡수량·순배출량';
+  }else{
+    const U=fluxUnit(g,Math.max(...e)), unit=`${U.u} CH₄/yr`;
+    mk('chQ',{type:'bar',data:{labels:EL,datasets:[{label:'메탄 배출량',data:e.map(v=>v/U.div),backgroundColor:barCol(css('--ch4'),'#FFFFFF'),...xBorder,borderRadius:4,maxBarThickness:28,dp:U.dp+1}]},options:baseOpts(unit)});
+    $('#qTitle').textContent='분기별 메탄 배출량';
+  }
+  $('#qSub').textContent=`${rName(i)} · 분기 평균 배출 속도의 연환산 값`+xNote;
+  const c=QK.map(([y,q])=>qv(g,'conc',y,q,i)), nat=QK.map(([y,q])=>qv(g,'conc',y,q,-1)), cu=GAS[g].concUnit;
+  const ds=[{label:rName(i),data:c,borderColor:css('--accent'),backgroundColor:css('--accent'),borderWidth:2,pointRadius:4,pointBorderColor:css('--surface'),pointBorderWidth:2,dp:GAS[g].concDp}];
+  if(i<0&&inProv()) ds.push({label:'전국 평균',data:QK.map(([y,q])=>qv(g,'conc',y,q,-1,D0)),borderColor:css('--ink-3'),backgroundColor:css('--ink-3'),borderWidth:2,pointRadius:0,dp:GAS[g].concDp});
+  if(i>=0) ds.push({label:(inProv()?provShort():'전국')+' 평균',data:nat,borderColor:css('--ink-3'),backgroundColor:css('--ink-3'),borderWidth:2,pointRadius:0,dp:GAS[g].concDp});
+  // 마우나로아(배경대기) 농도: 데이터 파일에 있을 때 CO₂ 그림에만 함께 표시
+  const ML=g==='co2'&&D.mlo&&D.mlo.co2, mlo=ML?QK.map(([y,q])=>ML[y]?ML[y][q]:null):null, hasMlo=!!(mlo&&mlo.some(v=>v!=null));
+  if(hasMlo) ds.push({label:'마우나로아 (배경대기)',data:mlo,borderColor:css('--red'),backgroundColor:css('--red'),borderWidth:2,borderDash:[6,4],pointRadius:3,pointBorderColor:css('--surface'),pointBorderWidth:1.5,dp:2});
+  const oc=baseOpts(cu); oc.plugins.legend.display=ds.length>1; oc.scales.y.ticks.callback=v=>nf(v,0);
+  mk('chC',{type:'line',data:{labels:QL,datasets:ds},options:oc});
+  $('#cTitle').textContent=`분기별 ${GAS[g].sym} 지표 농도`;
+  $('#cSub').textContent=`${rName(i)} · 모형 최하층 분기 평균`+(hasMlo?` · 마우나로아는 관측 월평균의 분기 평균(${D.mlo.source})`:'');
+}
+function drawMonthly(){      // 월별 산출물을 분기로 묶은 장기 시계열(연환산)
+  const M=D.monthly; $('#monthlyCard').style.display=(!M||isInv(st.gas))?'none':''; if(!M||isInv(st.gas)) return;
+  const g=st.gas,i=st.sido,arr=M[g+'_emis'], at=k=>pickCol(arr[k],D0.monthly[g+'_emis'][k],i);
+  const dim=(y,m)=>new Date(y,m,0).getDate(), years=[...new Set(M.months.map(m=>+m.slice(0,4)))].sort();
+  let labels=[],data=[],prevY=null;
+  years.forEach(y=>{
+    if(prevY!=null&&y-prevY>1){labels.push('');data.push(null);}      // 데이터가 없는 해는 한 칸 띄움
+    for(let q=0;q<4;q++){
+      const ms=[1,2,3].map(n=>3*q+n), ks=ms.map(m=>M.months.indexOf(`${y}${String(m).padStart(2,'0')}`));
+      labels.push(`${y} ${q+1}분기`);
+      if(ks.some(k=>k<0)){data.push(null);continue;}
+      const yd=dim(y,2)===29?366:365, qd=ms.reduce((a,m)=>a+dim(y,m),0);
+      data.push(ks.reduce((a,k)=>a+at(k),0)*yd/qd);                    // 분기 합계 → 연환산(t/yr)
+    }
+    prevY=y;
+  });
+  const U=fluxUnit(g,Math.max(...data.filter(v=>v!=null))), unit=`${U.u} ${GAS[g].sym}/yr`, o=baseOpts(unit);
+  o.scales.x.ticks.callback=function(v){const l=this.getLabelForValue(v);return l.endsWith(' 1분기')?l.slice(0,4):'';};
+  o.scales.x.ticks.autoSkip=false; o.scales.y.beginAtZero=true;
+  mk('chM',{type:'bar',data:{labels,datasets:[{label:`${GAS[g].sym} 배출량`,data:data.map(v=>v==null?null:v/U.div),backgroundColor:css('--accent'),borderRadius:3,maxBarThickness:14,dp:U.dp+1}]},options:o});
+  $('#mTitle').textContent=`분기별 ${GAS[g].sym} 배출량 (${years[0]}–${years[years.length-1]}년)`;
+  $('#mSub').textContent=`${rName(i)} · 월별 역산 산출물을 분기로 묶은 연환산 값 · 데이터가 없는 해는 비워 둠`;
+}
+
+
+/* ───────── 한눈에 보기: 데이터에서 자동으로 만드는 지역 설명 ───────── */
+let FAC=null;       // 주요 시설 목록(없어도 동작: 시설 문장만 빠짐)
+fetch('data/facilities.json?v=20261203a',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{FAC=j; if(j) drawInsight();}).catch(()=>{});
+const hasJong=w=>{const c=String(w).replace(/\([^)]*\)\s*$/,'').trim().slice(-1), k=c.charCodeAt(0);   // 끝의 괄호 설명은 빼고 판단
+  if(k>=0xAC00&&k<=0xD7A3) return (k-0xAC00)%28!==0;
+  if(/[0-9]/.test(c)) return '013678'.includes(c);
+  return false;};
+const josa=(w,a,b)=>w+(hasJong(w)?a:b);
+const tons=t=>{const a=Math.abs(t), sg=t<0?'-':'';
+  if(a>=1e8) return sg+nf(a/1e8,2)+'억 톤';
+  if(a>=1e6) return sg+nf(Math.round(a/1e4),0)+'만 톤';
+  if(a>=1e4) return sg+nf(a/1e4,1)+'만 톤';
+  if(a>=100) return sg+nf(Math.round(a),0)+'톤';
+  return sg+nf(a,1)+'톤';};
+const secLab=(k,g)=>typeof SECTOR[k]==='object'?SECTOR[k][g]:(SECTOR[k]||k);
+const QMON=['1–3월','4–6월','7–9월','10–12월'];
+function insightCtx(){
+  if(inProv()&&st.sido>=0) return {level:'sgg',ds:D,i:st.sido,pDs:D0,pI:D.pi,pName:provShort(),name:D.sido[st.sido].name,code:D.sido[st.sido].code,w:D.sido[st.sido].w,peerWord:'시군구'};
+  const si=inProv()?D.pi:st.sido;
+  if(si>=0) return {level:'sido',ds:D0,i:si,pDs:D0,pI:-1,pName:'전국',name:D0.sido[si].name,code:D0.sido[si].code,w:D0.sido[si].w,peerWord:'시도'};
+  return {level:'nation',ds:D0,i:-1,name:'전국'};
+}
+function facilitiesFor(c,g,keys){
+  if(!FAC||c.level==='nation') return [];
+  const list=[]; Object.keys(FAC.by).forEach(code=>{ if(c.level==='sgg'?code===c.code:code.slice(0,2)===c.code) list.push(...FAC.by[code]); });
+  // 부문 비중과 관계없이, 해당 기체를 배출하는 종류의 시설이면 모두 언급(주요 부문 시설을 앞에)
+  const hit=f=>((FAC.sectors[f.t]||{})[g]||[]).some(k=>keys.has(k))?1:0;
+  return list.filter(f=>(FAC.sectors[f.t]||{})[g]).sort((a,b)=>hit(b)-hit(a)||b.s-a.s);
+}
+function gasText(c,g,y){
+  const hasK=k=>!!(c.ds.quarterly[y]&&c.ds.quarterly[y][g]&&c.ds.quarterly[y][g][k]);
+  if(!hasK('emis')) return '';
+  const V=(k,yy=y)=>val(g,k,yy,'a',c.i,c.ds), sym=GAS[g].sym, small=c.level==='sgg'&&c.w<1, out=[];
+  const e=V('emis');
+  // ① 규모·순위
+  if(c.level==='nation'){
+    const tops=D0.sido.map((s,j)=>[s.short,val(g,'emis',y,'a',j,D0)]).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);
+    out.push(`전국의 ${sym} 배출량은 <b>약 ${tons(e)}</b>입니다. 시도별로는 ${tops.join(', ')} 순으로 많습니다.`);
+  }else{
+    const peers=c.ds.sido.map((_,j)=>val(g,'emis',y,'a',j,c.ds)), rank=peers.filter(v=>v>e).length+1, n=peers.length;
+    const share=e/val(g,'emis',y,'a',c.pI,c.pDs)*100;
+    let t=`${josa(c.name,'의','의')} ${sym} 배출량은 <b>약 ${tons(e)}</b>으로 ${c.pName}의 ${nf(share,1)}%입니다.`;
+    if(!small&&n>1) t+=rank===1?` ${n}개 ${c.peerWord} 가운데 가장 많습니다.`:rank===n?` ${n}개 ${c.peerWord} 가운데 가장 적습니다.`:` ${n}개 ${c.peerWord} 가운데 ${rank}번째로 많습니다.`;
+    out.push(t);
+  }
+  if(g==='ch4') out.push(`이산화탄소로 환산하면 약 ${tons(e*GWP)}에 해당합니다.`);
+  if(g==='n2o') out.push(`이산화탄소로 환산하면 약 ${tons(e*GWP_N2O)}에 해당합니다.`);
+  // ② 부문 구성과 비교, ③ 주요 시설
+  let topKeys=new Set();
+  if(hasK('sec')){
+    const sv=sectors(g,y,'a',c.i,c.ds), tot=Object.values(sv).reduce((a,b)=>a+b,0);
+    const top=Object.entries(sv).map(([k,v])=>[k,v/tot*100]).filter(x=>x[1]>=3).sort((a,b)=>b[1]-a[1]).slice(0,3);
+    if(top.length){
+      let t=`부문별로는(${isInv(g)?'EDGAR 인벤토리':'EDGAR 사전 추정 비율'} 기준) ${josa(secLab(top[0][0],g),'이','가')} ${nf(top[0][1],0)}%로 가장 큽니다`;
+      if(top.length>1) t+=`. 다음은 ${top.slice(1).map(x=>`${secLab(x[0],g)} ${nf(x[1],0)}%`).join(', ')}입니다.`; else t+='.';
+      out.push(t);
+      const keys=new Set(top.map(x=>x[0]));
+      if(c.level!=='nation'){
+        const pv=sectors(g,y,'a',c.pI,c.pDs), pt=Object.values(pv).reduce((a,b)=>a+b,0);
+        const diff=Object.entries(sv).map(([k,v])=>[k,v/tot*100,(pv[k]||0)/pt*100]).filter(x=>x[1]>=8).map(x=>[...x,x[1]-x[2]]).sort((a,b)=>b[3]-a[3])[0];
+        if(diff&&diff[3]>=8){ out.push(`${secLab(diff[0],g)} 비중은 ${c.pName} 평균(${nf(diff[2],0)}%)보다 높은 편입니다.`); keys.add(diff[0]); }
+        else out.push(`부문 구성은 ${c.pName} 평균과 비슷합니다.`);
+      }
+      topKeys=keys;
+    }
+  }
+  else if(!isInv(g)) out.push(XYEARS.includes(y)?`${y}년은 부문과 농도 데이터가 없어 그 설명은 생략했습니다.`:`부문 구성은 ${DETAIL_YEARS.join('·')}년 데이터에만 있습니다.`);
+  { const fs=facilitiesFor(c,g,topKeys), nmax=c.level==='sido'?4:3;
+    if(fs.length){ const names=fs.slice(0,nmax).map(f=>f.n); out.push(`이 지역에는 ${names.join(', ')}${fs.length>nmax?' 등':''}${hasJong(fs.length>nmax?'등':names[names.length-1])?'이':'가'} 있습니다(시설 위치 정보이며 시설별 배출량이 아닙니다).`); } }
+  // ④ 증감
+  if(isInv(g)){
+    const A=c.ds.n2o, D0A=D0.n2o, ser=A.years.map((_,k)=>c.i>=0?A.total[k][c.i]:A.total[k].reduce((a,b)=>a+b,0));
+    if(!small&&ser.length>1){ const ch=(ser[ser.length-1]/ser[0]-1)*100; out.push(Math.abs(ch)<2?`${A.years[0]}년 이후 큰 변화가 없습니다.`:`${A.years[0]}년부터 ${A.years[A.years.length-1]}년 사이 ${nf(Math.abs(ch),0)}% ${ch<0?'줄었습니다':'늘었습니다'}.`); }
+  }else{
+    const ys=ALLY.filter(yy=>c.ds.quarterly[yy]&&c.ds.quarterly[yy][g]&&c.ds.quarterly[yy][g].emis), py=ys[ys.indexOf(y)-1];
+    if(py&&!small){ const ch=(e/V('emis',py)-1)*100;
+      out.push((Math.abs(ch)<2?`${py}년과 비슷한 수준입니다.`:`${py}년보다 ${nf(Math.abs(ch),1)}% ${ch<0?'줄었습니다':'늘었습니다'}.`)+(XYEARS.includes(y)?` 다만 ${y}년은 데이터 버전이 달라 참고용입니다.`:'')); }
+    // ⑤ 계절
+    const q=[0,1,2,3].map(k=>qv(g,'emis',y,k,c.i,c.ds)), win=(q[0]+q[3])/2, sum=(q[1]+q[2])/2;
+    if(win/sum>1.1) out.push(`겨울철(1·4분기) 배출이 여름철(2·3분기)보다 약 ${nf((win/sum-1)*100,0)}% 많습니다.`);
+    else if(sum/win>1.1) out.push(`여름철(2·3분기) 배출이 겨울철(1·4분기)보다 약 ${nf((sum/win-1)*100,0)}% 많습니다.`);
+  }
+  // ⑥ 생태계 흡수 (CO₂)
+  if(g==='co2'&&hasK('nee')){
+    const n=V('nee'), r=-n/e*100, nq=[0,1,2,3].map(k=>qv(g,'nee',y,k,c.i,c.ds)), qmin=nq.indexOf(Math.min(...nq));
+    if(Math.abs(r)<2) out.push('생태계(산림·농경지·기타 식생)가 흡수하는 양은 배출량에 비해 매우 적습니다.');
+    else if(n<0){
+      out.push(r>=100?`산림·농경지·기타 식생 등 생태계가 연간 <b>약 ${tons(-n)}</b>을 흡수하는데, 이는 배출량의 ${nf(r/100,1)}배입니다.`:`산림·농경지·기타 식생 등 생태계가 연간 <b>약 ${tons(-n)}</b>을 흡수해 배출량의 약 ${nf(r,0)}%를 상쇄합니다.`);
+      if(nq[qmin]<0) out.push(`흡수는 ${qmin+1}분기(${QMON[qmin]})에 가장 활발합니다.`);
+    }else out.push(`연간으로 보면 생태계의 호흡이 광합성보다 커서 약 ${tons(n)}을 더 내보냈습니다.`);
+    if(XYEARS.includes(y)) out.push(`${y}년 흡수량은 2019·2020년 평균 일변화(MDV)로 보정한 참고용 값입니다.`);
+  }
+  // ⑦ 농도
+  if(hasK('conc')){
+    const cc=V('conc'), dp=GAS[g].concDp, u=GAS[g].concUnit, thr=g==='co2'?3:20, ro=u==='ppb'?'로':'으로';
+    if(c.level==='nation'){
+      const ml=g==='co2'&&D0.mlo&&D0.mlo.co2&&D0.mlo.co2[y];
+      out.push(`지표 농도는 ${nf(cc,dp)} ${u}`+(ml?`${ro}, 배경대기(하와이 마우나로아 관측소)보다 약 ${nf(cc-ml.reduce((a,b)=>a+b,0)/4,0)} ${u} 높습니다.`:'입니다.'));
+    }else{
+      const d=cc-val(g,'conc',y,'a',c.pI,c.pDs);
+      out.push(`지표 농도는 ${nf(cc,dp)} ${u}${ro} ${c.pName} 평균`+(Math.abs(d)<thr?'과 비슷합니다.':`보다 ${nf(Math.abs(d),dp)} ${u} ${d>0?'높습니다':'낮습니다'}.`));
+    }
+  }
+  // ⑧ 불확실성
+  if(hasK('emis_sd')) out.push(`배출량 추정의 불확실성은 ±${nf(V('emis_sd')/e*100,0)}%입니다.`);
+  return out.join(' ').split(/(?<=다\.|다\)\.)\s+/).filter(Boolean).map(t=>`<li>${t}</li>`).join('');
+}
+function drawInsight(){
+  const c=insightCtx(), y=st.year, cols=[];
+  ['co2','ch4','n2o'].forEach(g=>{
+    if(g==='n2o'&&!HAS_N2O) return;
+    let yy=y; const ok=q=>c.ds.quarterly[q]&&c.ds.quarterly[q][g]&&c.ds.quarterly[q][g].emis;
+    if(!ok(yy)) yy=YEARS.slice().reverse().find(ok);            // 그 해 데이터가 없으면 가장 가까운 해
+    const t=yy?gasText(c,g,yy):'';
+    if(t) cols.push(`<div class="ins-col"><h4><span class="g">${GAS[g].sym}</span>${GAS[g].name}<small>${yy}년${g==='n2o'?' · EDGAR 통계(관측 보정 없음)':yy!==y?'':''}</small></h4><ul>${t}</ul></div>`);
+  });
+  $('#insCols').innerHTML=cols.join('');
+  $('#insTitle').textContent=`한눈에 보는 ${rName(st.sido)}`;
+  $('#insSub').textContent=`${y}년 연평균 기준 · 세 가지 온실가스의 배출과 흡수 특징`;
+  const sm=$('#insSmall'), small=c.level==='sgg'&&c.w<1; sm.hidden=!small;
+  if(small) sm.innerHTML=`<b>참고용 값입니다.</b> ${josa(c.name,'은','는')} 계산 격자(9 km) 한 칸보다 작아(약 ${nf(c.w,1)}칸) 이웃 지역의 값과 섞여 있고 불확실성이 큽니다. 이 지역만의 특징이라기보다 주변을 포함한 경향으로 보아 주세요. 순위와 증감은 표시하지 않았습니다.`;
+}
+
+/* ───────── 부문 표 ───────── */
+function drawSectors(){
+  const box=$('#secCols');
+  if(!has(st.gas,'sec',st.year)){
+    box.innerHTML=`<div class="empty">${st.year}년은 부문별 배출량 데이터가 없습니다. 부문 구분은 ${DETAIL_YEARS.join('·')}년에서 볼 수 있습니다.</div>`;
+    $('#secTitle').textContent=`부문별 ${GAS[st.gas].sym} 배출량`; $('#secSub').textContent=`${rName(st.sido)} · ${st.year}년`;
+    return;
+  }
+  const g=st.gas,sv=sectors(g,st.year,st.period,st.sido), tot=Object.values(sv).reduce((a,b)=>a+b,0), U=fluxUnit(g,tot);
+  const lab=k=>typeof SECTOR[k]==='object'?SECTOR[k][g]:(SECTOR[k]||k);
+  const pct=v=>tot?v/tot*100:0;
+  const row=(cls,name,v)=>`<tr class="${cls}"><td>${name}</td><td class="num">${nf(v/U.div,v/U.div<10?2:U.dp)}</td><td><div class="sharecell"><div class="track"><span class="sharebar" style="width:${pct(v).toFixed(1)}%"></span></div><span class="num">${nf(pct(v),1)}%</span></div></td></tr>`;
+  const head=`<thead><tr><th>부문</th><th>배출량 (${U.u} ${GAS[g].sym}/yr)</th><th style="text-align:left">비중</th></tr></thead>`;
+  const blocks=[];            // 대분류별 행 묶음
+  GROUPS.forEach(([gn,keys])=>{
+    const items=keys.filter(k=>k in sv&&sv[k]>0).map(k=>[k,sv[k]]).sort((a,b)=>b[1]-a[1]);
+    if(!items.length) return;
+    const rows=[row('grp',gn,items.reduce((a,b)=>a+b[1],0))]; items.forEach(([k,v])=>{ if(pct(v)>=0.05) rows.push(row('item',lab(k),v)); });
+    blocks.push(rows);
+  });
+  // 두 단의 행 수가 비슷해지도록 대분류 단위로 나눔(순서 유지)
+  const total=blocks.reduce((a,b)=>a+b.length,0); let n=0,cut=blocks.length;
+  for(let k=0;k<blocks.length;k++){ if(n+blocks[k].length/2>=total/2){cut=Math.max(1,k);break;} n+=blocks[k].length; }
+  const cols=[blocks.slice(0,cut),blocks.slice(cut)].filter(c=>c.length);
+  box.innerHTML=cols.map(c=>`<div class="tablewrap"><table>${head}<tbody>${c.flat().join('')}</tbody></table></div>`).join('');
+  $('#secTitle').textContent=`부문별 ${GAS[g].sym} 배출량`;
+  $('#secSub').textContent=`${rName(st.sido)} · ${st.year}년${isInv(g)?'':' '+pName(st.period)} · 비중 0.05% 미만 세부 부문은 생략`+(isInv(g)?' · EDGAR 부문 구분':' · 부문 비율은 EDGAR 사전 추정 기준(관측으로 검증되지 않음)');
+}
+
+/* ───────── 시도 비교 표 ───────── */
+function drawCompare(){
+  const g=st.gas,y=st.year,p=st.period, cd=GAS[g].concDp;
+  const nat=k=>val(g,k,y,p,-1), U=fluxUnit(g,nat('emis'));
+  const EQU=nat('emis')*(isInv(g)?GWP_N2O:GWP)>=1e6?{div:1e6,u:'Mt'}:{div:1e3,u:'kt'};
+  const cols=isInv(g) ? [['emis',`배출량 (${U.u}/yr)`],['share',inProv()?`${provShort()} 내 비중`:'전국 비중'],['eq',`CO₂ 환산 (${EQU.u} CO₂eq/yr)`]] : g==='co2'
+    ? [['emis',`배출량 (${U.u}/yr)`],['share',inProv()?`${provShort()} 내 비중`:'전국 비중'],['nee',`생태계 흡수량 (${U.u}/yr)`],['net',`순배출량 (${U.u}/yr)`],['emis_sd','배출량 불확실성 (± %)'],['conc','농도 (ppm)'],['conc_sd','농도 불확실성 (± %)']]
+    : [['emis',`배출량 (${U.u}/yr)`],['share',inProv()?`${provShort()} 내 비중`:'전국 비중'],['eq',`CO₂ 환산 (${EQU.u} CO₂eq/yr)`],['emis_sd','배출량 불확실성 (± %)'],['conc','농도 (ppb)'],['conc_sd','농도 불확실성 (± %)']];
+  if(!HAS_SD&&!isInv(g)) cols.splice(cols.findIndex(c=>c[0]==='emis_sd'),1);
+  for(let c=cols.length-1;c>=0;c--) if(!has(g,cols[c][0],y)) cols.splice(c,1);   // 해당 연도에 없는 항목은 열에서 제외
+  if(!cols.some(c=>c[0]===st.sort.k)&&st.sort.k!=='name') st.sort={k:'emis',dir:-1};
+  const gwp=isInv(g)?GWP_N2O:GWP;
+  const get=(k,i)=>k==='share'?val(g,'emis',y,p,i)/nat('emis')*100:k==='eq'?val(g,'emis',y,p,i)*gwp:isSd(k)?rel(g,k,y,p,i):val(g,k,y,p,i);
+  const fmt=(k,v)=>k==='share'?nf(v,1)+'%':isSd(k)?nf(v,1):isConc(k)?nf(v,cd):k==='eq'?nf(v/EQU.div,2):nf(v/U.div,Math.max(U.dp,g==='ch4'?1:2));
+  const rows=D.sido.map((s,i)=>({i,name:s.name,v:Object.fromEntries(cols.map(([k])=>[k,get(k,i)]))}));
+  const {k:sk,dir}=st.sort; rows.sort((a,b)=>sk==='name'?dir*a.name.localeCompare(b.name,'ko'):dir*(a.v[sk]-b.v[sk]));
+  const mxShare=Math.max(...rows.map(r=>r.v.share));
+  const th=(k,l)=>`<th data-k="${k}" ${st.sort.k===k?`aria-sort="${dir>0?'ascending':'descending'}"`:''}>${l}</th>`;
+  let h=`<thead><tr>${th('name',unitWord())}${cols.map(([k,l])=>th(k,l)).join('')}</tr></thead><tbody>`;
+  rows.forEach(r=>{h+=`<tr data-i="${r.i}" class="${r.i===st.sido?'sel':''}"><td>${r.name}</td>`+cols.map(([k])=>k==='share'
+    ?`<td><div class="sharecell" style="justify-content:flex-end"><div class="track" style="max-width:110px;justify-content:flex-end"><span class="sharebar" style="width:${(r.v.share/mxShare*100).toFixed(1)}%;border-radius:4px 0 0 4px;margin:0 8px 0 0"></span></div><span class="num" style="min-width:48px">${fmt(k,r.v[k])}</span></div></td>`
+    :`<td class="num">${fmt(k,r.v[k])}</td>`).join('')+'</tr>';});
+  h+=`</tbody><tfoot><tr><td>${rName(-1)}</td>`+cols.map(([k])=>`<td class="num">${k==='share'?'100.0%':fmt(k,k==='eq'?nat('emis')*gwp:isSd(k)?rel(g,k,y,p,-1):nat(k))}</td>`).join('')+'</tr></tfoot>';
+  const T=$('#cmp'); T.innerHTML=h;
+  T.querySelectorAll('th').forEach(t=>t.onclick=()=>{const k=t.dataset.k;st.sort=st.sort.k===k?{k,dir:-st.sort.dir}:{k,dir:k==='name'?1:-1};drawCompare();});
+  T.querySelectorAll('tbody tr').forEach(t=>t.onclick=()=>{pick(+t.dataset.i);});
+  $('#cmpTitle').textContent=inProv()?`시군구 비교 · ${provName()}`:'시도 비교';
+  $('#cmpDesc').textContent=(inProv()?`${provName()} ${D.sido.length}개 시군구`:'17개 시도')+`의 ${GAS[g].name}(${GAS[g].sym}) 값입니다 · ${y}년${isInv(g)?' (EDGAR 인벤토리)':' '+pName(p)}. 열 제목을 누르면 정렬되고, 행을 누르면 `+(inProv()?'해당 시군구가 선택됩니다.':'그 시도의 시군구 화면으로 들어갑니다.');
+}
+
+/* ───────── 연도별 추이 표 ───────── */
+function drawTrend(){
+  const g=st.gas, i=st.sido, ys=yearsOf(g), inv=isInv(g), gwp=inv?GWP_N2O:GWP;
+  const mx=Math.max(...ys.map(y=>Math.abs(val(g,'emis',y,'a',i)||0)),...(g==='co2'?ys.filter(y=>has(g,'nee',y)).map(y=>Math.abs(val(g,'nee',y,'a',i))):[]));
+  const U=fluxUnit(g,mx), dp=Math.max(U.dp,g==='co2'?1:2);
+  const cols=[['emis',`배출량 (${U.u}/yr)`],['yoy','전년 대비']];
+  if(g==='co2'){cols.push(['nee',`생태계 흡수량 (${U.u}/yr)`]);cols.push(['net',`순배출량 (${U.u}/yr)`]);}
+  else cols.push(['eq','CO₂ 환산 (Mt CO₂eq/yr)']);
+  if(!inv) cols.push(['conc',`지표 농도 (${GAS[g].concUnit})`]);
+  const cell=(k,y,k2)=>{
+    if(k==='yoy'){const k0=ys.indexOf(y); if(k0<1) return '–'; const a=val(g,'emis',y,'a',i), b=val(g,'emis',ys[k0-1],'a',i); if(!b) return '–';
+      const d=(a-b)/Math.abs(b)*100; return `<span class="${d<0?'dn':'up'}">${d<0?'▼':'▲'} ${nf(Math.abs(d),1)}%</span>${ys[k0-1]!==String(+y-1)?` <small>(${ys[k0-1]}년 대비)</small>`:''}`;}
+    if(k==='eq') return nf(val(g,'emis',y,'a',i)*gwp/1e6,2);
+    if(!has(g,k,y)) return '–';
+    const v=val(g,k,y,'a',i); return k==='conc'?nf(v,GAS[g].concDp):nf(v/U.div,dp);
+  };
+  let h=`<thead><tr><th>연도</th>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>`;
+  ys.forEach(y=>{h+=`<tr class="${y===String(st.year)?'cur':''}"><td>${y}년${XYEARS.includes(y)?' (잠정)':''}</td>${cols.map(([k])=>`<td class="num">${cell(k,y)}</td>`).join('')}</tr>`;});
+  $('#trend').innerHTML=h+'</tbody>';
+  $('#trTitle').textContent=`연도별 ${GAS[g].sym} 추이 · ${rName(i)}`;
+  $('#trSub').textContent=`연평균 값 · 선택한 해는 강조 표시${inv?' · EDGAR 인벤토리':' · 2025년은 처리 버전이 달라 참고용'}`;
+}
+
+/* ───────── CSV 내려받기 ───────── */
+function downloadCsv(){
+  const g=st.gas, ys=yearsOf(g), inv=isInv(g);
+  const keys=g==='co2'?['emis','nee','conc','emis_sd','conc_sd']:inv?['emis']:['emis','conc','emis_sd','conc_sd'];
+  const head={emis:'배출량_t_per_yr',nee:'생태계흡수량_t_CO2_per_yr',conc:`지표농도_${GAS[g].concUnit||''}`,emis_sd:'배출량불확실성_pct',conc_sd:'농도불확실성_pct'};
+  const lines=[['지역','코드','기체','연도','비고',...keys.map(k=>head[k])].join(',')];
+  const regs=[...D.sido.map((s,i)=>[s.name,s.code,i]),[rName(-1),inProv()?D0.sido[st.prov].code:'00',-1]];
+  regs.forEach(([nm,code,i])=>ys.forEach(y=>{
+    const v=keys.map(k=>{if(!has(g,k,y)) return ''; const x=isSd(k)?rel(g,k,y,'a',i):val(g,k,y,'a',i); return isFinite(x)?(Math.round(x*1000)/1000):'';});
+    lines.push([`"${nm}"`,code,GAS[g].sym.replace('₂','2').replace('₄','4'),y,XYEARS.includes(y)?'잠정':(inv?'EDGAR':''),...v].join(','));
+  }));
+  lines.push('# 출처: 온실가스 포털(연세대학교 미기상학 연구실), WRF-Chem/DART 대기 역산 연구용 추정치(공식 통계 아님). 연평균 값. N2O는 EDGAR 인벤토리.');
+  const blob=new Blob(['﻿'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=`ghg_portal_${g}_${inProv()?D0.sido[st.prov].code:'sido'}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+$('#btnCsv').onclick=downloadCsv;
+
+/* ───────── 주소에 선택 상태 담기(공유 링크) ───────── */
+function syncURL(){
+  try{
+    const u=new URL(location.href), q=u.searchParams;
+    q.set('gas',st.gas); q.set('year',st.year);
+    const code=inProv()?(st.sido>=0?D.sido[st.sido].code:D0.sido[st.prov].code):(st.sido>=0?D0.sido[st.sido].code:'');
+    if(code) q.set('region',code); else q.delete('region');
+    history.replaceState(null,'',u);
+  }catch(e){}
+}
+async function initFromURL(){
+  const q=new URLSearchParams(location.search);
+  const g=q.get('gas'); if(g&&GAS[g]&&(g!=='n2o'||HAS_N2O)){st.gas=g; if(g!=='co2'&&st.metric==='nee')st.metric='emis'; if(isInv(g)){st.metric='emis';st.period='a';}}
+  const y=q.get('year'); if(y&&yearsOf(st.gas).includes(y)) st.year=y; else if(!has(st.gas,'emis',st.year)) st.year=yearsOf(st.gas).slice(-1)[0];
+  const code=q.get('region')||'';
+  const si=D0.sido.findIndex(s=>s.code===code.slice(0,2));
+  if(si>=0&&canSplit(si)){
+    await setProv(si);
+    if(code.length>2){const k=D.sido.findIndex(s=>s.code===code); if(k>=0){st.sido=k; render();}}
+    return;
+  }
+  if(si>=0) st.sido=si;
+  render();
+}
+const citeBtn=$('#btnCite'); if(citeBtn) citeBtn.onclick=()=>{const t=$('#citeText').innerText.replace('(접속일)',`(접속일: ${new Date().toISOString().slice(0,10)})`); (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{citeBtn.textContent='복사했습니다';setTimeout(()=>citeBtn.textContent='인용 문구 복사',1800);}).catch(()=>{});};
+
+/* ───────── 렌더 ───────── */
+function render(){
+  document.body.dataset.gas=st.gas;
+  document.querySelectorAll('.gas-btn').forEach(b=>b.setAttribute('aria-pressed',b.dataset.gas===st.gas));
+  sel.value=inProv()?st.prov:st.sido; selG.hidden=!inProv(); if(inProv()) selG.value=st.sido;
+  const sn=$('#sggNote'); sn.hidden=!inProv();
+  if(inProv()) sn.textContent='시군구 값은 9 km 격자(약 81 km²)의 값을 면적 비율로 나눈 추정치입니다. 격자보다 작은 시·군·구는 이웃 지역과 실제 차이가 구분되지 않으니 참고용으로 보아 주세요.';
+  const sy=$('#selYear'), avail=yearsOf(st.gas).map(String), y0=+ALLY[0], y1=+ALLY[ALLY.length-1], opts=[];   // 2015–2025년 가운데 데이터가 있는 해
+  for(let y=y0;y<=y1;y++){ if(avail.includes(String(y))) opts.push(`<option value="${y}">${y}년${XYEARS.includes(String(y))?' (잠정)':''}</option>`); }   // 데이터가 있는 해만
+  sy.innerHTML=opts.join(''); sy.value=String(st.year); sy.onchange=()=>{st.year=sy.value;render();};
+  if(!has(st.gas,st.metric,st.year)) st.metric='emis';
+  seg($('#segPeriod'),[['a','연평균'],[0,'1분기'],[1,'2분기'],[2,'3분기'],[3,'4분기']],st.period,v=>{st.period=v==='a'?'a':+v;render();});
+  seg($('#segMetric'),Object.entries(METRICS).filter(([k])=>(k!=='nee'||st.gas==='co2')&&(k!=='emis_sd'||HAS_SD)&&has(st.gas,k,st.year)),st.metric,v=>{st.metric=v;render();});
+  const inv=isInv(st.gas);
+  $('#fPeriod').hidden=inv; $('#segMetric').hidden=inv||document.querySelectorAll('#segMetric button').length<2;
+  const note=$('#n2oNote'); note.hidden=!inv;
+  if(inv) note.textContent=`N₂O는 대기 역산 결과가 아니라 ${D.n2o.source} 상향식 인벤토리(0.1° 격자, 연 단위)를 시도별로 집계한 값입니다. 관측으로 보정되지 않았으며 농도·불확실성·분기 데이터는 없습니다.`;
+  [drawMap,drawKpis,drawInsight,drawQuarterly,drawTrend,drawSectors,drawMonthly,drawCompare,syncURL].forEach(f=>{try{f();}catch(e){console.error(f.name,e);}});   // 한 영역의 오류가 다른 영역을 막지 않도록
+}
+// 상단 메뉴: 보고 있는 구역 표시
+const links=[...document.querySelectorAll('nav.main a')];
+new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id));}),{rootMargin:'-45% 0px -50% 0px'}).observe($('#dashboard'));
+['#compare','#about'].forEach(id=>new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')===id));}),{rootMargin:'-45% 0px -50% 0px'}).observe($(id)));
+initFromURL();
+})();
+</script>
+</body>
+</html>
