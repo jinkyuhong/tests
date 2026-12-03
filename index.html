@@ -156,6 +156,16 @@ tr.item td:first-child{padding-left:32px;color:var(--text-secondary)}
 #cmp tbody tr:hover td{background:var(--bg-subtle)}
 #cmp tbody tr.sel td{background:var(--accent-soft);font-weight:600}
 #cmp tfoot td{font-weight:600;background:var(--bg-subtle);border-bottom:0}
+/* 하향식(대기 역산) vs GIR(상향식 지역 인벤토리) 구분 */
+.srcchip{display:inline-block;font-size:11px;font-weight:700;line-height:1;padding:3px 6px;border-radius:4px;margin-right:5px;vertical-align:1px;color:#fff;letter-spacing:0}
+.srcchip.td{background:#1F4E79} .srcchip.gir{background:#7A7A7A} .srcchip.edg{background:#9A6B1F}
+#cmp th.c-td{box-shadow:inset 0 -3px 0 #1F4E79} #cmp th.c-gir{box-shadow:inset 0 -3px 0 #7A7A7A}
+#cmp td.c-td{background:#EEF3F9;color:#163A5C;font-weight:600} #cmp td.c-gir{background:#F3F3F1;color:#4A4A4A}
+#cmp tbody tr:hover td.c-td{background:#E2EBF5} #cmp tbody tr:hover td.c-gir{background:#EAEAE7}
+#cmp th small{display:block;font-weight:500;font-size:11px;color:var(--text-tertiary);margin-top:2px}
+.cmp-legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;line-height:1.5;color:var(--text-secondary);margin:0 0 10px}
+.cmp-legend>span{display:block}
+@media (max-width:640px){#cmp th.c-td,#cmp th.c-gir{white-space:normal;min-width:92px;max-width:104px;line-height:1.35} #cmp th .srcchip{display:table;margin:0 0 4px auto}}
 .tablewrap{overflow-x:auto}
 .card.flush{padding:0;overflow:hidden}
 
@@ -489,6 +499,7 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
   <section id="compare">
     <h2 class="sec" id="cmpTitle">시도 비교</h2>
     <p class="secdesc" id="cmpDesc"></p>
+    <div class="cmp-legend" id="cmpLegend" hidden></div>
     <div class="cmp-tools"><button type="button" class="btn-sm" id="btnCsv">CSV 내려받기 (모든 연도)</button></div>
     <div class="card flush"><div class="tablewrap"><table id="cmp"></table></div></div>
   </section>
@@ -1224,8 +1235,10 @@ function drawCompare(){
     : [['emis',`배출량 (${U.u}/yr)`],['share',inProv()?`${provShort()} 내 비중`:'전국 비중'],['eq',`CO₂ 환산 (${EQU.u} CO₂eq/yr)`],['emis_sd','배출량 불확실성 (± %)'],['conc','농도 (ppb)'],['conc_sd','농도 불확실성 (± %)']];
   if(!HAS_SD&&!isInv(g)) cols.splice(cols.findIndex(c=>c[0]==='emis_sd'),1);
   for(let c=cols.length-1;c>=0;c--) if(!has(g,cols[c][0],y)) cols.splice(c,1);   // 해당 연도에 없는 항목은 열에서 제외
+  const EM_LAB=isInv(g)?`<span class="srcchip edg">EDGAR</span>배출량 (${U.u}/yr)`:`<span class="srcchip td">하향식</span>배출량 (${U.u}/yr)<small>대기 역산</small>`;
+  cols[cols.findIndex(c=>c[0]==='emis')][1]=EM_LAB;
   const girOK=!!(GIRD&&p==='a'&&GIRD.years.map(String).includes(String(y))&&(!inProv()||GIRD.sigungu[y][D0.sido[D.pi].code]));
-  if(girOK) cols.splice(1,0,['gir',`지역 인벤토리 (${U.u}/yr)`]);
+  if(girOK) cols.splice(1,0,['gir',`<span class="srcchip gir">GIR</span>지역 인벤토리 (${U.u}/yr)<small>상향식 · LULUCF 제외</small>`]);
   if(!cols.some(c=>c[0]===st.sort.k)&&st.sort.k!=='name') st.sort={k:'emis',dir:-1};
   const gwp=isInv(g)?GWP_N2O:GWP;
   const girV=i=>{ const v=inProv()?GIRD.sigungu[y][D0.sido[D.pi].code][g][i]:GIRD.sido[y][g][i]; return v==null?NaN:v; };
@@ -1234,17 +1247,21 @@ function drawCompare(){
   const rows=D.sido.map((s,i)=>({i,name:s.name,v:Object.fromEntries(cols.map(([k])=>[k,get(k,i)]))}));
   const {k:sk,dir}=st.sort; rows.sort((a,b)=>sk==='name'?dir*a.name.localeCompare(b.name,'ko'):(isFinite(a.v[sk])?isFinite(b.v[sk])?dir*(a.v[sk]-b.v[sk]):-1:isFinite(b.v[sk])?1:0));
   const mxShare=Math.max(...rows.map(r=>r.v.share));
-  const th=(k,l)=>`<th data-k="${k}" ${st.sort.k===k?`aria-sort="${dir>0?'ascending':'descending'}"`:''}>${l}</th>`;
+  const CL=k=>k==='emis'&&!isInv(g)?'c-td':k==='gir'?'c-gir':'';
+  const th=(k,l)=>`<th data-k="${k}" class="${CL(k)}" ${st.sort.k===k?`aria-sort="${dir>0?'ascending':'descending'}"`:''}>${l}</th>`;
   let h=`<thead><tr>${th('name',unitWord())}${cols.map(([k,l])=>th(k,l)).join('')}</tr></thead><tbody>`;
   rows.forEach(r=>{h+=`<tr data-i="${r.i}" class="${r.i===st.sido?'sel':''}"><td>${r.name}</td>`+cols.map(([k])=>k==='share'
     ?`<td><div class="sharecell" style="justify-content:flex-end"><div class="track" style="max-width:110px;justify-content:flex-end"><span class="sharebar" style="width:${(r.v.share/mxShare*100).toFixed(1)}%;border-radius:4px 0 0 4px;margin:0 8px 0 0"></span></div><span class="num" style="min-width:48px">${fmt(k,r.v[k])}</span></div></td>`
-    :`<td class="num">${fmt(k,r.v[k])}</td>`).join('')+'</tr>';});
-  h+=`</tbody><tfoot><tr><td>${rName(-1)}</td>`+cols.map(([k])=>`<td class="num">${k==='share'?'100.0%':fmt(k,k==='gir'?(inProv()?GIRD.sido[y][g][D.pi]:GIRD.sido[y][g].reduce((a,b)=>a+b,0)):k==='eq'?nat('emis')*gwp:isSd(k)?rel(g,k,y,p,-1):nat(k))}</td>`).join('')+'</tr></tfoot>';
+    :`<td class="num ${CL(k)}">${fmt(k,r.v[k])}</td>`).join('')+'</tr>';});
+  h+=`</tbody><tfoot><tr><td>${rName(-1)}</td>`+cols.map(([k])=>`<td class="num ${CL(k)}">${k==='share'?'100.0%':fmt(k,k==='gir'?(inProv()?GIRD.sido[y][g][D.pi]:GIRD.sido[y][g].reduce((a,b)=>a+b,0)):k==='eq'?nat('emis')*gwp:isSd(k)?rel(g,k,y,p,-1):nat(k))}</td>`).join('')+'</tr></tfoot>';
   const T=$('#cmp'); T.innerHTML=h;
   T.querySelectorAll('th').forEach(t=>t.onclick=()=>{const k=t.dataset.k;st.sort=st.sort.k===k?{k,dir:-st.sort.dir}:{k,dir:k==='name'?1:-1};drawCompare();});
   T.querySelectorAll('tbody tr').forEach(t=>t.onclick=()=>{pick(+t.dataset.i);});
+  const L=$('#cmpLegend'); L.hidden=!girOK;
+  if(girOK) L.innerHTML=(isInv(g)?`<span><b class="srcchip edg">EDGAR</b>유럽연합 JRC 격자 인벤토리(상향식). N₂O는 대기 역산 대상이 아닙니다.</span>`:`<span><b class="srcchip td">하향식</b>대기 관측 농도로 추정한 배출량(WRF-Chem/DART 자료동화, 이 사이트)</span>`)
+    +`<span><b class="srcchip gir">GIR</b>온실가스종합정보센터 지역 온실가스 인벤토리(상향식) 직접배출 총배출량에서 <b>LULUCF(산림 흡수 등)를 제외</b>하고, 국가 인벤토리의 부문별 기체 비율로 나눈 값</span>`;
   $('#cmpTitle').textContent=inProv()?`시군구 비교 · ${provName()}`:'시도 비교';
-  $('#cmpDesc').textContent=(inProv()?`${provName()} ${D.sido.length}개 시군구`:'17개 시도')+`의 ${GAS[g].name}(${GAS[g].sym}) 값입니다 · ${y}년${isInv(g)?' (EDGAR 인벤토리)':' '+pName(p)}. 열 제목을 누르면 정렬되고, 행을 누르면 `+(inProv()?'해당 시군구가 선택됩니다.':'그 시도의 시군구 화면으로 들어갑니다.')+(girOK?` 지역 인벤토리 = 온실가스종합정보센터 지역 온실가스 통계(직접배출, 연간)를 국가 인벤토리의 부문별 기체 비율로 나눈 추정값${inProv()?' · 일반구(예: 수원시 장안구)는 시 단위 자료만 있어 –로 표시':''}.`:(GIRD&&p==='a'&&!isInv(g)&&!GIRD.years.map(String).includes(String(y))?' 지역 인벤토리는 2015–2023년만 있습니다.':''));
+  $('#cmpDesc').textContent=(inProv()?`${provName()} ${D.sido.length}개 시군구`:'17개 시도')+`의 ${GAS[g].name}(${GAS[g].sym}) 값입니다 · ${y}년${isInv(g)?' (EDGAR 인벤토리)':' '+pName(p)}. 열 제목을 누르면 정렬되고, 행을 누르면 `+(inProv()?'해당 시군구가 선택됩니다.':'그 시도의 시군구 화면으로 들어갑니다.')+(girOK&&inProv()?' 일반구(예: 수원시 장안구)는 GIR 자료가 시 단위로만 있어 –로 표시합니다.':(GIRD&&p==='a'&&!isInv(g)&&!GIRD.years.map(String).includes(String(y))?' 지역 인벤토리는 2015–2023년만 있습니다.':''));
 }
 
 /* ───────── 연도별 추이 표 ───────── */
