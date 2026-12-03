@@ -1,0 +1,76 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>온실가스 포털 데이터 설명서</title>
+<style>
+@page{size:A4;margin:16mm}
+body{font-family:'Noto Sans CJK KR','Noto Sans CJK JP',sans-serif;font-size:9.6pt;line-height:1.6;color:#1d1d1f;margin:0}
+h1{font-size:18pt;margin:0 0 2px;border-top:5px solid #111;padding-top:10px}
+.sub{color:#555;font-size:9pt;margin-bottom:12px}
+h2{font-size:12pt;margin:16px 0 6px;padding-bottom:3px;border-bottom:1px solid #ddd}
+table{width:100%;border-collapse:collapse;font-size:8.8pt;margin:4px 0 6px}
+th,td{border-bottom:1px solid #e3e3e3;padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#f4f4f5;font-weight:600}
+td.c{font-family:'DejaVu Sans Mono',monospace;font-size:8pt;white-space:nowrap}
+ul{margin:4px 0;padding-left:18px} li{margin:3px 0}
+.box{background:#f4f4f5;padding:8px 12px;border-radius:6px;font-size:9pt}
+.foot{margin-top:14px;font-size:8pt;color:#666;border-top:1px solid #ddd;padding-top:6px}
+</style></head><body>
+<h1>온실가스 포털 데이터 설명서</h1>
+<div class="sub">내려받기 파일의 구성·열 설명·이용 안내 · https://jinkyuhong.github.io/ghg-korea-web/ · 2026년 12월</div>
+
+<h2>1. 내려받을 수 있는 파일</h2>
+<table><thead><tr><th style="width:30%">파일</th><th>내용</th></tr></thead><tbody>
+<tr><td class="c">ghg_portal_sido_annual.csv</td><td>17개 시도와 전국의 연간 값 · CO₂·CH₄·N₂O · 2015–2020년(2025년 잠정 포함) · 인구·GRDP와 1인당·GRDP당 배출량 포함</td></tr>
+<tr><td class="c">ghg_portal_sido_quarterly.csv</td><td>시도·전국의 1–4분기 값 · 배출·흡수량은 분기 평균을 1년 값으로 환산한 비율(t/yr)</td></tr>
+<tr><td class="c">ghg_portal_sigungu_annual.csv</td><td>시군구 250곳의 연간 값 · 인구·GRDP와 1인당·GRDP당 배출량 포함 · 9 km 격자보다 작은 시군구 값은 참고용</td></tr>
+<tr><td class="c">ghg_portal_sido_sectors.csv</td><td>시도·전국의 부문별 배출량 · CO₂·CH₄ 2019·2020년(대기 역산 사후 추정), N₂O 2015–2020년(EDGAR)</td></tr>
+<tr><td class="c">sido_data.json · sido.geojson</td><td>대시보드가 읽는 시도 데이터와 경계(2018년 행정구역)</td></tr>
+<tr><td>격자 원자료(Zenodo)</td><td>2019·2020년 분기 평균 9 km 격자 NetCDF(사후 농도, 부문별 배출량, 해양·생태계 플럭스, 불확실성), CC BY 4.0, https://doi.org/10.5281/zenodo.19720880</td></tr>
+</tbody></table>
+
+<h2>2. 지역·기간 열</h2>
+<table><thead><tr><th style="width:30%">열 이름</th><th>뜻</th></tr></thead><tbody>
+<tr><td class="c">sido · sigungu · code</td><td>시도명 · 시군구명 · 지역 코드(시도 2자리, 시군구 5자리, 전국 00). 경계는 2018년 행정구역</td></tr>
+<tr><td class="c">gas</td><td>CO2 · CH4 · N2O</td></tr>
+<tr><td class="c">year · period</td><td>연도 · 기간(연평균 또는 1–4분기)</td></tr>
+<tr><td class="c">note</td><td>잠정 = 2025년(처리 버전이 달라 참고용) · EDGAR = 인벤토리 값(N₂O)</td></tr>
+</tbody></table>
+
+<h2>3. 값 열</h2>
+<table><thead><tr><th style="width:30%">열 이름</th><th>뜻 · 단위</th></tr></thead><tbody>
+<tr><td class="c">emis_t_yr</td><td>배출량(해당 기체 톤/년). CO₂·CH₄는 대기 역산 사후 추정, N₂O는 EDGAR</td></tr>
+<tr><td class="c">emis_tCO2eq_yr</td><td>CO₂ 환산 배출량(톤 CO₂eq/년). GWP₁₀₀: CH₄ 28, N₂O 265 (IPCC AR5)</td></tr>
+<tr><td class="c">nee_tCO2_yr</td><td>생태계 흡수량(순생태계교환량, 톤 CO₂/년). 산림·농경지·기타 식생의 광합성과 호흡 포함. 음수 = 순흡수</td></tr>
+<tr><td class="c">gee_tCO2_yr · res_tCO2_yr</td><td>광합성 흡수량 · 생태계 호흡 배출량(톤 CO₂/년). 합 = nee. 시도 파일만</td></tr>
+<tr><td class="c">net_tCO2_yr</td><td>순배출량 = 배출량 + 생태계 흡수량(해양 교환 제외). 국가 통계·NDC의 순배출량과 다른 개념</td></tr>
+<tr><td class="c">conc</td><td>지표 농도(면적 가중 평균). CO₂ ppm, CH₄ ppb</td></tr>
+<tr><td class="c">emis_unc_pct · conc_unc_pct</td><td>앙상블 표준편차를 값에 대한 비율(%)로 나타낸 불확실성. 2019·2020년만</td></tr>
+<tr><td class="c">pop_year · population</td><td>주민등록인구(명, 각 해 12월 말, 행정안전부)와 그 해</td></tr>
+<tr><td class="c">grdp_year · grdp_bil_krw</td><td>지역내총생산(명목, 십억 원)과 그 해. 시도 = 국가데이터처 「지역소득」(2020년 기준년, 2017년부터), 시군구 = KOSIS e-지방지표 「GRDP(시군구)」(각 시도 작성, 당해년가격). 일반구는 시 전체 값. 2025년은 최신 값 사용</td></tr>
+<tr><td class="c">emis_per_capita_tCO2eq</td><td>1인당 배출량(톤 CO₂eq/인/년) = emis_tCO2eq_yr ÷ population</td></tr>
+<tr><td class="c">emis_per_grdp_tCO2eq_per_100mil_krw</td><td>GRDP 1억 원당 배출량(톤 CO₂eq) = emis_tCO2eq_yr ÷ GRDP(억 원). 일반구는 같은 시의 구를 합쳐 계산</td></tr>
+</tbody></table>
+
+<h2>4. 부문별 파일 열 (ghg_portal_sido_sectors.csv)</h2>
+<table><thead><tr><th style="width:30%">열 이름</th><th>뜻</th></tr></thead><tbody>
+<tr><td class="c">sector_code · sector_name</td><td>EDGAR 부문 코드와 화면 부문명(항공 CDS·CRS·LTO·SPS는 AIR로 합침)</td></tr>
+<tr><td class="c">ipcc2006</td><td>대략적인 IPCC 2006 부문 코드. EDGAR가 여러 코드를 묶은 부문은 세부 비교 불가</td></tr>
+<tr><td class="c">emis_t_yr · emis_tCO2eq_yr</td><td>부문 배출량(톤/년, 톤 CO₂eq/년)</td></tr>
+<tr><td class="c">share_pct</td><td>해당 지역·기체 배출량에서 차지하는 비중(%)</td></tr>
+<tr><td class="c">note</td><td>역산 사후 = 대기 역산 결과 · EDGAR = 인벤토리 값</td></tr>
+</tbody></table>
+
+<h2>5. 이용 안내</h2>
+<ul>
+<li>모든 값은 대기 관측 기반 추정치이며 국가 공식 통계가 아닙니다. 국가·지역 통계는 온실가스종합정보센터(https://www.gir.go.kr)에서 확인하세요.</li>
+<li>국가 인벤토리 검증, 배출 추세 확인, 배출 집중 지역 파악, 관측망 계획에 활용할 수 있습니다.</li>
+<li>배출권 할당·정산, 감축 실적 평가, 개별 시설 배출량 산정에는 쓰지 마세요.</li>
+<li>CSV는 UTF-8(BOM) 형식이라 엑셀에서 한글이 깨지지 않고 바로 열립니다. 파일 끝의 # 줄은 출처·단위 설명입니다.</li>
+</ul>
+
+<h2>6. 인용</h2>
+<div class="box">연세대학교 미기상학 연구실 (2026) 온실가스 포털: 지자체별 온실가스 배출량 및 농도 — WRF-Chem/DART 대기 역산 추정치. https://jinkyuhong.github.io/ghg-korea-web/ (접속일)</div>
+<ul>
+<li>Kwon, D. et al. (2026) Regional CO₂ and CH₄ inversion system using WRF-Chem(v4.4)/DART(v9.8.0) and continuous high-precision observations over the Korean Peninsula, <i>Geoscientific Model Development</i>, 19, 7325–7347, https://doi.org/10.5194/gmd-19-7325-2026</li>
+<li>Hong, J., C. Shim, B. Koo, D. Kwon, E. Saikawa, and A. Avramov (2026) Datasets for top-down estimates of sectoral CO₂ and CH₄ emissions, terrestrial and ocean carbon exchange, and atmospheric concentrations over the Korean Peninsula, <i>Data in Brief</i>, 67, 112868</li>
+</ul>
+<div class="foot">본 정보는 기상청의 국가연구개발과제 지원과 국립환경과학원 대기질통합예보센터의 학술용역 지원을 받아 연세대학교 미기상학 연구실에서 개발하였습니다. 문의 및 수정 제안: https://eapl.yonsei.ac.kr / jhong@yonsei.ac.kr</div>
+</body></html>
