@@ -491,7 +491,7 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
     <p class="secdesc">화면에 보이는 값을 표(CSV, 엑셀에서 바로 열림)로 내려받거나, 격자 원자료(NetCDF)를 받을 수 있습니다 · 연구용 추정치(공식 통계 아님)</p>
     <div class="card">
       <div class="dl-list">
-        <div class="dl-row"><div><b>시도별 연간 값 <em class="fmt">CSV</em></b><span>17개 시도와 전국 · CO₂·CH₄·N₂O · 2015–2020년(2025년 잠정 포함) · 배출량, CO₂ 환산 배출량, 생태계 흡수량, 순배출량, 지표 농도, 불확실성</span></div>
+        <div class="dl-row"><div><b>시도별 연간 값 <em class="fmt">CSV</em></b><span>17개 시도와 전국 · CO₂·CH₄·N₂O · 2015–2020년(2025년 잠정 포함) · 배출량, CO₂ 환산 배출량, 생태계 흡수량, 순배출량, 지표 농도, 불확실성, 인구·GRDP와 1인당·GRDP당 배출량</span></div>
           <div class="dl-btns"><button type="button" class="btn-sm" data-dl="sido_a">내려받기</button></div></div>
         <div class="dl-row"><div><b>시도별 분기 값 <em class="fmt">CSV</em></b><span>위와 같은 항목의 1–4분기 값 · 배출·흡수량은 분기 평균을 1년 값으로 환산한 비율(t/yr)</span></div>
           <div class="dl-btns"><button type="button" class="btn-sm" data-dl="sido_q">내려받기</button></div></div>
@@ -520,6 +520,8 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
             <tr><td>conc</td><td>지표 농도(면적 가중 평균). CO₂ ppm, CH₄ ppb</td></tr>
             <tr><td>emis_unc_pct · conc_unc_pct</td><td>앙상블 표준편차를 값에 대한 비율(%)로 나타낸 불확실성. 2019·2020년만</td></tr>
             <tr><td>note</td><td>잠정 = 2025년(처리 버전이 달라 참고용) · EDGAR = 인벤토리 값</td></tr>
+            <tr><td>population · grdp_bil_krw</td><td>추계인구(명) · 지역내총생산(명목, 십억 원). 국가데이터처 「지역소득」, 시도별 연간 파일만. socio_year = 사용한 해(2025년은 최신 2024년 값)</td></tr>
+            <tr><td>emis_per_capita_tCO2eq · emis_per_grdp_tCO2eq_per_100mil_krw</td><td>1인당 배출량(톤 CO₂eq/인/년) · GRDP 1억 원당 배출량(톤 CO₂eq)</td></tr>
           </tbody></table></div>
       </div>
       <div class="card">
@@ -632,6 +634,7 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
         <div class="cite-box"><span id="citeText">연세대학교 미기상학 연구실 (2026) 온실가스 포털: 지자체별 온실가스 배출량 및 농도 — WRF-Chem/DART 대기 역산 연구용 추정치. https://jinkyuhong.github.io/ghg-korea-web/ (접속일)</span><br><button type="button" class="btn-sm" id="btnCite">인용 문구 복사</button></div>
         <ul style="margin-top:12px">
           <li>공유 링크: 지역·기체·연도를 고르면 주소창 주소에 선택이 담김(그대로 복사해 공유)</li>
+          <li>1인당·GRDP당 배출량: 국가데이터처 「지역소득」의 시도별 추계인구와 지역내총생산(명목, 2020년 기준년) 사용 · 2017–2024년 자료가 있어 2017년 이전 해는 제공하지 않음 · 2025년은 2024년 값 사용 · 시도 단위만</li>
           <li>데이터 내려받기: <a href="#download">데이터 내려받기</a> 구역(시도·시군구·분기·부문별 CSV, 격자 원자료 링크) 또는 시도 비교 표의 "CSV 내려받기" 버튼</li>
         </ul>
       </div>
@@ -851,22 +854,38 @@ function buildMap(){
   });
 }
 buildMap();
-const METRICS={emis:'배출량',nee:'생태계 흡수량',conc:'농도',emis_sd:'배출량 불확실성',conc_sd:'농도 불확실성'};
-const metricLabel=()=>({emis:`${GAS[st.gas].sym} 배출량`,nee:'생태계 흡수량',conc:`${GAS[st.gas].sym} 농도`,emis_sd:`${GAS[st.gas].sym} 배출량 불확실성`,conc_sd:`${GAS[st.gas].sym} 농도 불확실성`})[st.metric];
+const METRICS={emis:'배출량',pc:'1인당 배출량',gdp:'GRDP당 배출량',nee:'생태계 흡수량',conc:'농도',emis_sd:'배출량 불확실성',conc_sd:'농도 불확실성'};
+/* 1인당·GRDP당 배출량: 국가데이터처 「지역소득」의 시도별 지역내총생산(명목)과 추계인구(data/sido_socio.json). 시도 단위만 */
+let SOCIO=null;
+fetch('data/sido_socio.json?v=20261203b',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{SOCIO=j; if(j) render();}).catch(()=>{});
+const isSoc=m=>m==='pc'||m==='gdp';
+const socYear=y=>{ if(!SOCIO) return null; if(SOCIO.years.includes(+y)) return String(y);
+  return XYEARS.includes(String(y))?String(Math.max(...SOCIO.years)):null; };          // 2025년(잠정): 가장 최근 해(2024년) 인구·GRDP 사용
+const socAvail=y=>!inProv()&&socYear(y)!=null;
+const GWPOF=g=>g==='co2'?1:g==='ch4'?GWP:GWP_N2O;
+const socUnit=m=>m==='pc'?`t ${st.gas==='co2'?'CO₂':'CO₂eq'}/인/yr`:`t ${st.gas==='co2'?'CO₂':'CO₂eq'}/억원`;
+function socVal(m,g,y,p,i){          // i: 시도 순번(-1 = 전국)
+  const sy=socYear(y), e=val(g,'emis',y,p,i,D0)*GWPOF(g), sum=a=>a.reduce((x,v)=>x+v,0);
+  const pop=i<0?sum(SOCIO.pop[sy]):SOCIO.pop[sy][i], grdp=i<0?sum(SOCIO.grdp_bil_krw[sy]):SOCIO.grdp_bil_krw[sy][i];   // GRDP 십억원
+  return m==='pc'?e/pop:e/(grdp*10);                                                                                  // 억원당 = 십억원 × 10
+}
+const socFmt=v=>v===0?'0':nf(v,Math.abs(v)>=100?0:Math.abs(v)>=10?1:2);
+const metricLabel=()=>({pc:`1인당 ${GAS[st.gas].sym} 배출량`,gdp:`GRDP당 ${GAS[st.gas].sym} 배출량`,emis:`${GAS[st.gas].sym} 배출량`,nee:'생태계 흡수량',conc:`${GAS[st.gas].sym} 농도`,emis_sd:`${GAS[st.gas].sym} 배출량 불확실성`,conc_sd:`${GAS[st.gas].sym} 농도 불확실성`})[st.metric];
 const isSd=m=>m.endsWith('_sd');
 // 불확실성은 값 대비 상대 비율(%)로 표시: 표준편차 ÷ 값 × 100
 const rel=(g,m,y,p,i)=>val(g,m,y,p,i)/Math.abs(val(g,m.replace('_sd',''),y,p,i))*100;
 function metricText(i){
+  if(isSoc(st.metric)) return `${socFmt(socVal(st.metric,st.gas,st.year,st.period,i))} ${socUnit(st.metric)}`;
   if(isSd(st.metric)) return `± ${nf(rel(st.gas,st.metric,st.year,st.period,i),1)}%`;
   const v=val(st.gas,st.metric,st.year,st.period,i);
   if(isConc(st.metric)) return `${nf(v,GAS[st.gas].concDp)} ${GAS[st.gas].concUnit}`;
   const f=fFlux(v,st.gas); return `${f.t} ${f.u}`;
 }
 function drawMap(){
-  const g=st.gas, m=st.metric, vals=D.sido.map((_,i)=>isSd(m)?rel(g,m,st.year,st.period,i):val(g,m,st.year,st.period,i));
+  const g=st.gas, m=st.metric, vals=D.sido.map((_,i)=>isSoc(m)?socVal(m,g,st.year,st.period,i):isSd(m)?rel(g,m,st.year,st.period,i):val(g,m,st.year,st.period,i));
   let lo,hi,stops,col;
   if(m==='nee'){hi=Math.max(...vals.map(Math.abs));lo=-hi;stops=RAMP.div;}
-  else if(m==='emis'){lo=0;hi=Math.max(...vals);stops=RAMP[g];}
+  else if(m==='emis'||isSoc(m)){lo=0;hi=Math.max(...vals);stops=RAMP[g];}
   else if(m==='emis_sd'){lo=0;hi=Math.max(...vals);stops=RAMP.sd;}
   else{lo=Math.min(...vals);hi=Math.max(...vals);stops=isSd(m)?RAMP.sd:RAMP[g];}
   col=v=>ramp(stops,(v-lo)/(hi-lo||1));
@@ -874,12 +893,14 @@ function drawMap(){
   svg.classList.toggle('sd',isSd(m));
   const selP=paths.find(p=>+p.dataset.i===st.sido); if(selP) svg.appendChild(selP);   // 선택 경계선을 맨 위로
   $('#cbBar').style.background=`linear-gradient(to right,${stops.join(',')})`;
-  const t=v=>isSd(m)?'± '+nf(v,1):isConc(m)?nf(v,GAS[g].concDp):fFlux(v,g,hi).t;
+  const t=v=>isSoc(m)?socFmt(v):isSd(m)?'± '+nf(v,1):isConc(m)?nf(v,GAS[g].concDp):fFlux(v,g,hi).t;
   $('#cbMin').textContent=t(lo); $('#cbMax').textContent=t(hi); $('#cbMid').textContent=m==='nee'?'0':t((lo+hi)/2);
-  const unit=isSd(m)?'%':isConc(m)?GAS[g].concUnit:fFlux(hi,g,hi).u;
-  $('#cbCap').textContent=`${metricLabel()} (${unit})`+(m==='nee'?' · 음수 = 순흡수, 양수 = 순배출':m==='emis_sd'?' · 배출량 대비 상대 비율':m==='conc_sd'?' · 농도 대비 상대 비율':'');
+  const unit=isSoc(m)?socUnit(m):isSd(m)?'%':isConc(m)?GAS[g].concUnit:fFlux(hi,g,hi).u;
+  const sy=isSoc(m)?socYear(st.year):null;
+  $('#cbCap').textContent=`${metricLabel()} (${unit})`+(m==='nee'?' · 음수 = 순흡수, 양수 = 순배출':m==='emis_sd'?' · 배출량 대비 상대 비율':m==='conc_sd'?' · 농도 대비 상대 비율':
+    isSoc(m)?` · ${m==='pc'?'추계인구':'지역내총생산(명목)'} ${sy}년${sy!==String(st.year)?'(최신 값)':''}`+(g==='co2'?'':` · CO₂ 환산(GWP ${GWPOF(g)})`):'');
   $('#mapTitle').textContent=(inProv()?`${provName()} 시군구별`:'시도별')+` ${metricLabel()} · ${st.year}년`+(isInv(g)?'':' '+pName(st.period));
-  $('#mapSub').textContent=(st.metric==='nee'?'산림·농경지·기타 식생의 광합성과 호흡을 모두 포함한 값입니다. ':'')+(inProv()?'시군구를 누르면 해당 지역 값이 표시됩니다.':'시도를 누르면 그 시도의 시군구 지도로 들어갑니다.');
+  $('#mapSub').textContent=(isSoc(m)?`배출량 ÷ ${m==='pc'?'추계인구':'지역내총생산(명목, 억원)'} · 국가데이터처 「지역소득」 ${sy}년 자료 사용${sy!==String(st.year)?'(최신 값)':''}. `:'')+(st.metric==='nee'?'산림·농경지·기타 식생의 광합성과 호흡을 모두 포함한 값입니다. ':'')+(inProv()?'시군구를 누르면 해당 지역 값이 표시됩니다.':'시도를 누르면 그 시도의 시군구 지도로 들어갑니다.');
   $('#btnBack').hidden=!inProv();
 }
 
@@ -1268,6 +1289,7 @@ const GASES=()=>['co2','ch4'].concat(HAS_N2O?['n2o']:[]);
 const SRC_NOTE=['출처: 온실가스 포털(연세대학교 미기상학 연구실) https://jinkyuhong.github.io/ghg-korea-web/ · 연구용 추정치(국가 공식 통계 아님)',
   'CO2·CH4: WRF-Chem/DART 대기 역산 사후 추정(Kwon et al., 2026, GMD 19, 7325–7347; Hong et al., 2026, Data in Brief 67, 112868) · N2O: EDGAR 인벤토리',
   '단위: 배출·흡수량 t/yr(분기 값은 분기 평균의 연환산율), CO2eq는 GWP100 AR5(CH4 28, N2O 265), 농도 CO2 ppm·CH4 ppb, 불확실성 %(앙상블 표준편차/값)',
+  '인구·지역내총생산: 국가데이터처 「지역소득」(2020년 기준년, 명목; 인구 = GRDP ÷ 1인당 GRDP)',
   `내려받은 날짜: ${new Date().toISOString().slice(0,10)}`];
 function saveCsv(name,rows){
   const txt='﻿'+rows.map(r=>r.map(csvEsc).join(',')).join('\n')+'\n'+SRC_NOTE.map(n=>'# '+n).join('\n')+'\n';
@@ -1302,7 +1324,16 @@ async function loadSub(p){
   subCache[p]={d:prepSub(d,p),g}; return subCache[p].d;
 }
 const DL={
-  sido_a:async()=>saveCsv('ghg_portal_sido_annual.csv',[HEAD,...regionRows(D0,sidoRegs(),['a'])]),
+  sido_a:async()=>{
+    const codes=D0.sido.map(u=>u.code), sum=a=>a.reduce((x,v)=>x+v,0);
+    const rows=regionRows(D0,sidoRegs(),['a']).map(r=>{        // 인구·GRDP와 1인당·GRDP당 배출량 열 추가(지역소득 자료가 있는 해)
+      const y=String(r[4]), sy=socYear(y), i=codes.indexOf(r[2]), eq=+r[8];
+      if(!sy||r[8]==='') return [...r,'','','','',''];
+      const pop=i<0?sum(SOCIO.pop[sy]):SOCIO.pop[sy][i], grdp=i<0?sum(SOCIO.grdp_bil_krw[sy]):SOCIO.grdp_bil_krw[sy][i];
+      return [...r,sy,pop,grdp,rnd(eq/pop,3),rnd(eq/(grdp*10),3)];
+    });
+    saveCsv('ghg_portal_sido_annual.csv',[[...HEAD,'socio_year','population','grdp_bil_krw','emis_per_capita_tCO2eq','emis_per_grdp_tCO2eq_per_100mil_krw'],...rows]);
+  },
   sido_q:async()=>saveCsv('ghg_portal_sido_quarterly.csv',[HEAD,...regionRows(D0,sidoRegs(),[0,1,2,3])]),
   sgg_a:async()=>{
     const rows=[HEAD];
@@ -1371,11 +1402,11 @@ function render(){
   const sy=$('#selYear'), avail=yearsOf(st.gas).map(String), y0=+ALLY[0], y1=+ALLY[ALLY.length-1], opts=[];   // 2015–2025년 가운데 데이터가 있는 해
   for(let y=y0;y<=y1;y++){ if(avail.includes(String(y))) opts.push(`<option value="${y}">${y}년${XYEARS.includes(String(y))?' (잠정)':''}</option>`); }   // 데이터가 있는 해만
   sy.innerHTML=opts.join(''); sy.value=String(st.year); sy.onchange=()=>{st.year=sy.value;render();};
-  if(!has(st.gas,st.metric,st.year)) st.metric='emis';
+  if(isSoc(st.metric)?!socAvail(st.year):!has(st.gas,st.metric,st.year)) st.metric='emis';
   seg($('#segPeriod'),[['a','연평균'],[0,'1분기'],[1,'2분기'],[2,'3분기'],[3,'4분기']],st.period,v=>{st.period=v==='a'?'a':+v;render();});
-  seg($('#segMetric'),Object.entries(METRICS).filter(([k])=>(k!=='nee'||st.gas==='co2')&&(k!=='emis_sd'||HAS_SD)&&has(st.gas,k,st.year)),st.metric,v=>{st.metric=v;render();});
+  seg($('#segMetric'),Object.entries(METRICS).filter(([k])=>isSoc(k)?socAvail(st.year):(k!=='nee'||st.gas==='co2')&&(k!=='emis_sd'||HAS_SD)&&has(st.gas,k,st.year)),st.metric,v=>{st.metric=v;render();});
   const inv=isInv(st.gas);
-  $('#fPeriod').hidden=inv; $('#segMetric').hidden=inv||document.querySelectorAll('#segMetric button').length<2;
+  $('#fPeriod').hidden=inv; $('#segMetric').hidden=document.querySelectorAll('#segMetric button').length<2;
   const note=$('#n2oNote'); note.hidden=!inv;
   if(inv) note.textContent=`N₂O는 대기 역산 결과가 아니라 ${D.n2o.source} 상향식 인벤토리(0.1° 격자, 연 단위)를 시도별로 집계한 값입니다. 관측으로 보정되지 않았으며 농도·불확실성·분기 데이터는 없습니다.`;
   [drawMap,drawKpis,drawInsight,drawQuarterly,drawTrend,drawSectors,drawMonthly,drawCompare,syncURL].forEach(f=>{try{f();}catch(e){console.error(f.name,e);}});   // 한 영역의 오류가 다른 영역을 막지 않도록
