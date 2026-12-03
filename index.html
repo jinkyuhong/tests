@@ -547,7 +547,7 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
     </div>
     <div class="card dl-gate" id="dlGate" hidden>
       <h3>자료 이용 신청</h3>
-      <p class="lead">위 격자 원자료 밖의 자료(데이터 설명서, 시도·시군구 CSV, 부문 배출량, 화면용 JSON)는 이용 신청 뒤에 받을 수 있습니다. 이름, 소속기관명, 이메일 주소, 사용 목적을 입력하면 입력한 이메일로 <b>4자리 인증번호</b>를 보내 드립니다. 인증번호를 입력하면 내려받기 목록이 열립니다. 한 번 인증하면 이 브라우저에서는 30일 동안 다시 묻지 않습니다.</p>
+      <p class="lead">아래 자료는 이용 신청 뒤에 받을 수 있습니다. 이용 신청은 자료가 어디에 쓰이는지 파악하기 위한 것입니다(대시보드에 보이는 값 자체는 공개 자료입니다). 이름, 소속기관명, 이메일 주소, 사용 목적을 입력하면 입력한 이메일로 <b>4자리 인증번호</b>를 보내 드립니다. 인증번호를 입력하면 내려받기 목록이 열리고, 이 브라우저에서는 30일 동안 다시 묻지 않습니다.</p>
       <form id="dlForm" novalidate>
         <div class="dl-fields">
           <div class="dl-f"><label for="dlName">이름<i>*</i></label><input id="dlName" name="name" autocomplete="name" maxlength="50" required></div>
@@ -577,7 +577,7 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
       <div class="dl-who" id="dlWho" hidden><span id="dlWhoTxt"></span><button type="button" class="linklike" id="dlReset">다른 이름으로 신청</button></div>
       <div class="dl-list">
         <div class="dl-row"><div><b>데이터 설명서 <em class="fmt">PDF</em></b><span>파일 구성, CSV 열 이름과 단위, 이용 안내(활용 범위·출처 표기), 인용 문구</span></div>
-          <div class="dl-btns"><a class="btn-sm" href="docs/ghg_portal_data_guide.pdf" download="온실가스포털_데이터설명서.pdf">내려받기</a></div></div>
+          <div class="dl-btns"><button type="button" class="btn-sm" data-gfile="guide">내려받기</button></div></div>
         <div class="dl-row"><div><b>시도별 연간 값 <em class="fmt">CSV</em></b><span>17개 시도와 전국 · CO₂·CH₄·N₂O · 2015–2020년(2025년 잠정 포함) · 배출량, CO₂ 환산 배출량, 생태계 흡수량, 순배출량, 지표 농도, 불확실성, 인구·GRDP와 1인당·GRDP당 배출량</span></div>
           <div class="dl-btns"><button type="button" class="btn-sm" data-dl="sido_a">내려받기</button></div></div>
         <div class="dl-row"><div><b>시도별 분기 값 <em class="fmt">CSV</em></b><span>위와 같은 항목의 1–4분기 값 · 배출·흡수량은 분기 평균을 1년 값으로 환산한 비율(t/yr)</span></div>
@@ -1483,7 +1483,7 @@ function downloadCsv(){
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
   a.download=`ghg_portal_${g}_${inProv()?D0.sido[st.prov].code:'sido'}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
-$('#btnCsv').onclick=()=>dlGuard(downloadCsv)();   // dlGuard는 아래 내려받기 신청 코드에서 정의
+$('#btnCsv').onclick=()=>dlGuard(()=>{ downloadCsv(); dlLog('시도 비교 표 CSV ('+st.gas+')'); })();   // dlGuard는 아래 내려받기 신청 코드에서 정의
 
 /* ───────── 내려받기 이용 신청(이메일 인증) ─────────
    이름·소속기관명·이메일·사용 목적을 받아 서버(Google Apps Script, scripts/download_gate_apps_script.gs)가 4자리 인증번호를 메일로 보내고,
@@ -1492,7 +1492,7 @@ $('#btnCsv').onclick=()=>dlGuard(downloadCsv)();   // dlGuard는 아래 내려�
    ※ 정적 사이트라 data/ 파일은 주소를 알면 직접 받을 수 있음 — 이 절차는 이용자 파악용 */
 const DL_API='https://script.google.com/macros/s/AKfycbxLmJxqNKAPs3SZlxsEBVsQTAr688fFc8jXszuZkbLVfrqmjqo8KlqrEeSASMLENQBf/exec';   // Apps Script 웹 앱 주소(https://script.google.com/macros/s/…/exec)를 넣으세요
 const DLK='ghgDlPass', DL_DAYS=30;
-const dlStore={get(){try{const v=JSON.parse(localStorage.getItem(DLK)||'null'); return v&&v.until>Date.now()?v:null;}catch(e){return null;}},
+const dlStore={get(){try{const v=JSON.parse(localStorage.getItem(DLK)||'null'); return v&&v.token&&v.until>Date.now()?v:null;}catch(e){return null;}},
   set(v){try{localStorage.setItem(DLK,JSON.stringify(v));}catch(e){}}, clear(){try{localStorage.removeItem(DLK);}catch(e){}}};
 let dlPass=null, dlReq=null, dlTimer=null;
 const dlOpen=()=>!!dlPass;
@@ -1536,7 +1536,7 @@ async function dlVerify(){
   $('#dlVerify').disabled=true; dlMsg('확인하는 중입니다…');
   try{
     const r=await dlCall({action:'verify',id:dlReq.id,code:c});
-    if(r.ok){ dlPass={name:dlReq.f.name,email:dlReq.f.email,until:Date.now()+DL_DAYS*864e5}; dlStore.set(dlPass); dlMsg(''); clearInterval(dlTimer); dlShow();
+    if(r.ok){ dlPass={name:dlReq.f.name,email:dlReq.f.email,token:r.token,until:r.until||Date.now()+DL_DAYS*864e5}; dlStore.set(dlPass); dlMsg(''); clearInterval(dlTimer); dlShow();
       $('#dlBody').scrollIntoView({behavior:'smooth',block:'start'}); }
     else{ dlMsg(r.msg||'인증번호가 맞지 않습니다.','err'); if(r.expired){ $('#dlCodeForm').hidden=true; $('#dlForm').hidden=false; } }
   }catch(e){ console.error(e); dlMsg('인증 서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.','err'); }
@@ -1646,9 +1646,27 @@ const DL={
     saveCsv('ghg_portal_sido_sectors.csv',rows);
   }
 };
+/* 내려받기 기록(인증 서버의 '내려받기 기록' 탭) — 실패해도 내려받기에는 영향 없음 */
+const dlLog=what=>{ if(DL_API&&dlPass) dlCall({action:'log',token:dlPass.token,file:what}).catch(()=>{}); };
+/* GitHub에 올리지 않는 파일(구글 드라이브 비공개 폴더): 인증 서버가 이용 표를 확인한 뒤 보내 줌 */
+document.querySelectorAll('[data-gfile]').forEach(b=>b.onclick=async()=>{
+  if(!dlPass) return dlGuard(()=>{})();
+  const lab=b.textContent; b.disabled=true; b.textContent='준비 중…';
+  try{
+    const r=await dlCall({action:'file',token:dlPass.token,file:b.dataset.gfile});
+    if(!r.ok){ if(r.expired){ dlStore.clear(); dlPass=null; dlShow(); dlMsg(r.msg||'인증이 만료되었습니다. 이용 신청을 다시 해 주세요.','err'); $('#download').scrollIntoView({behavior:'smooth'}); }
+      else $('#dlMsg').textContent=r.msg||'파일을 받지 못했습니다.'; return; }
+    const bin=atob(r.data), u8=new Uint8Array(bin.length); for(let k=0;k<bin.length;k++) u8[k]=bin.charCodeAt(k);
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([u8],{type:r.mime||'application/octet-stream'})); a.download=r.name||b.dataset.gfile;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    $('#dlMsg').textContent='내려받기를 시작했습니다.';
+  }catch(e){ console.error(e); $('#dlMsg').textContent='파일을 받지 못했습니다. 잠시 후 다시 시도해 주세요.'; }
+  finally{ b.disabled=false; b.textContent=lab; }
+});
+document.querySelectorAll('#dlBody a[download]').forEach(a=>a.addEventListener('click',()=>dlLog(a.getAttribute('href').split('/').pop())));
 document.querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{
   const lab=b.textContent; b.disabled=true; b.textContent='준비 중…';
-  try{ await DL[b.dataset.dl](); $('#dlMsg').textContent='내려받기를 시작했습니다.'; }
+  try{ await DL[b.dataset.dl](); dlLog(b.dataset.dl+'.csv'); $('#dlMsg').textContent='내려받기를 시작했습니다.'; }
   catch(e){ console.error(e); $('#dlMsg').textContent='파일을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.'; }
   finally{ b.disabled=false; b.textContent=lab; }
 });
