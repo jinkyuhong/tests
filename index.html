@@ -400,6 +400,7 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
       <a href="#download">내려받기</a>
       <a href="#about">데이터·방법</a>
       <a href="info.html">주요 정보</a>
+      <a href="glossary.html">용어 풀이</a>
     </nav>
   </div>
   <div class="wrap brand-sub">지자체별 온실가스 배출량 및 농도 <em>(국제 공개 데이터 및 대기 역추적 기법에 기반한 추정 데이터)</em></div>
@@ -581,15 +582,7 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
     <div class="card notes">
       <div>
         <h4>용어 풀이</h4>
-        <dl class="gloss">
-          <dt>대기 역산 (대기 관측 기반 추정 · 대기 역추적)</dt><dd>관측한 대기 농도와 대기 수송 모형으로 배출·흡수량을 거꾸로 추정하는 방법. 이 사이트에서는 세 표현을 같은 뜻으로 사용</dd>
-          <dt>사전 추정 · 사후 추정</dt><dd>사전 = 관측 반영 전 초기값(EDGAR) · 사후 = 관측 농도로 보정한 값(화면의 배출량)</dd>
-          <dt>생태계 흡수량 (NEE)</dt><dd>식생의 광합성 흡수와 호흡 배출의 차이. 산림·농경지·기타 식생 포함. 음수 = 순흡수</dd>
-          <dt>CO₂ 환산 (GWP₁₀₀)</dt><dd>기체별 100년 온난화 효과를 CO₂ 양으로 바꾼 값. CH₄ = 28, N₂O = 265</dd>
-          <dt>배경농도</dt><dd>지역 배출 영향이 적은 대기의 농도. 지역 배출이 더한 농도를 가늠하는 기준</dd>
-          <dt>ppm · ppb</dt><dd>공기 분자 100만 개 · 10억 개 가운데 해당 기체 분자의 수</dd>
-          <dt>Mt · kt</dt><dd>Mt = 백만 톤, kt = 천 톤</dd>
-        </dl>
+        <p style="color:var(--text-secondary)">대기 역산, 생태계 흡수량, CO₂ 환산, 승용차 대수 환산 등 이 사이트의 용어는 <a href="glossary.html">용어 풀이</a> 페이지에 모아 두었습니다.</p>
       </div>
       <div>
         <h4>자주 묻는 질문</h4>
@@ -1080,6 +1073,8 @@ const tons=t=>{const a=Math.abs(t), sg=t<0?'-':'';
   if(a>=1e4) return sg+nf(a/1e4,1)+'만 톤';
   if(a>=100) return sg+nf(Math.round(a),0)+'톤';
   return sg+nf(a,1)+'톤';};
+const CAR_T=2.0;   // 승용차 1대의 연간 CO₂ 배출량(톤): 연 약 1.1만 km × 약 180 g/km 가정 — 용어 풀이 페이지 참고
+const cars=t=>{const n=t/CAR_T; if(n>=1e8) return nf(n/1e8,1)+'억 대'; if(n>=1e5) return nf(Math.round(n/1e4),0)+'만 대'; if(n>=1e4) return nf(n/1e4,1)+'만 대'; if(n>=1000) return nf(Math.round(n/100)*100,0)+'대'; return nf(Math.max(1,Math.round(n)),0)+'대';};
 const secLab=(k,g)=>typeof SECTOR[k]==='object'?SECTOR[k][g]:(SECTOR[k]||k);
 const QMON=['1–3월','4–6월','7–9월','10–12월'];
 function insightCtx(){
@@ -1111,8 +1106,9 @@ function gasText(c,g,y){
     if(!small&&n>1) t+=rank===1?` ${n}개 ${c.peerWord} 가운데 가장 많습니다.`:rank===n?` ${n}개 ${c.peerWord} 가운데 가장 적습니다.`:` ${n}개 ${c.peerWord} 가운데 ${rank}번째로 많습니다.`;
     out.push(t);
   }
-  if(g==='ch4') out.push(`이산화탄소로 환산하면 약 ${tons(e*GWP)}에 해당합니다.`);
-  if(g==='n2o') out.push(`이산화탄소로 환산하면 약 ${tons(e*GWP_N2O)}에 해당합니다.`);
+  if(g==='co2') out.push(`이는 <b>승용차 약 ${cars(e)}</b>가 1년 동안 내뿜는 CO₂와 비슷한 양입니다(1대당 연 약 2톤 기준).`);
+  if(g==='ch4') out.push(`이산화탄소로 환산하면 약 ${tons(e*GWP)}으로, <b>승용차 약 ${cars(e*GWP)}</b>의 1년 배출량과 비슷합니다.`);
+  if(g==='n2o') out.push(`이산화탄소로 환산하면 약 ${tons(e*GWP_N2O)}으로, <b>승용차 약 ${cars(e*GWP_N2O)}</b>의 1년 배출량과 비슷합니다.`);
   // ② 부문 구성과 비교, ③ 주요 시설
   let topKeys=new Set();
   if(hasK('sec')){
