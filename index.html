@@ -313,6 +313,11 @@ select[hidden]{display:none}
 .f select+select{margin-left:0}
 .linkbtn{border:0;background:none;padding:0;margin-left:6px;color:#111;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .linkbtn:hover{color:var(--red)} .linkbtn[hidden]{display:none}
+.crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:14px;color:var(--text-secondary)}
+.crumb[hidden]{display:none}
+.crumb .sep{color:#9A9A9A}
+.crumb-home{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--red);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.crumb-home:hover,.crumb-home:focus-visible{color:#111}
 .sec-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 32px;align-items:start}
 .sec-cols table td{padding:8px 16px}
 .sec-cols .empty{grid-column:1/-1;text-align:center;color:var(--text-tertiary);padding:28px 16px}
@@ -432,7 +437,7 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
     <div class="grid-main">
       <div class="card">
         <div class="card-head">
-          <div><h3 id="mapTitle">시도별 분포</h3><div class="sub"><span id="mapSub"></span> <button type="button" class="linkbtn" id="btnBack" hidden>← 전국 지도로</button></div></div>
+          <div><nav class="crumb" id="mapCrumb" aria-label="지도 위치" hidden><button type="button" class="crumb-home" id="btnBack" title="전국 지도로 돌아가기">전국</button><span class="sep" aria-hidden="true">›</span><span id="crumbProv"></span><span class="sep" aria-hidden="true">›</span><span>시군구</span></nav><h3 id="mapTitle">시도별 분포</h3><div class="sub"><span id="mapSub"></span></div></div>
           <div class="seg" id="segMetric"></div>
         </div>
         <svg id="map" role="img" aria-label="시도별 단계구분도"></svg>
@@ -488,9 +493,11 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
 
   <section id="download">
     <h2 class="sec">데이터 내려받기</h2>
-    <p class="secdesc">화면에 보이는 값을 표(CSV, 엑셀에서 바로 열림)로 내려받거나, 격자 원자료(NetCDF)를 받을 수 있습니다</p>
+    <p class="secdesc">화면에 보이는 값을 표(CSV, 엑셀에서 바로 열림)로 내려받거나, 격자 원자료(NetCDF)를 받을 수 있습니다 · 열 설명과 이용 안내는 데이터 설명서(PDF)에 있습니다</p>
     <div class="card">
       <div class="dl-list">
+        <div class="dl-row"><div><b>데이터 설명서 <em class="fmt">PDF</em></b><span>파일 구성, CSV 열 이름과 단위, 이용 안내(활용 범위·출처 표기), 인용 문구</span></div>
+          <div class="dl-btns"><a class="btn-sm" href="docs/ghg_portal_data_guide.pdf" download="온실가스포털_데이터설명서.pdf">내려받기</a></div></div>
         <div class="dl-row"><div><b>시도별 연간 값 <em class="fmt">CSV</em></b><span>17개 시도와 전국 · CO₂·CH₄·N₂O · 2015–2020년(2025년 잠정 포함) · 배출량, CO₂ 환산 배출량, 생태계 흡수량, 순배출량, 지표 농도, 불확실성, 인구·GRDP와 1인당·GRDP당 배출량</span></div>
           <div class="dl-btns"><button type="button" class="btn-sm" data-dl="sido_a">내려받기</button></div></div>
         <div class="dl-row"><div><b>시도별 분기 값 <em class="fmt">CSV</em></b><span>위와 같은 항목의 1–4분기 값 · 배출·흡수량은 분기 평균을 1년 값으로 환산한 비율(t/yr)</span></div>
@@ -505,35 +512,6 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
           <div class="dl-btns"><a class="btn-sm" href="https://doi.org/10.5281/zenodo.19720880" target="_blank" rel="noopener">Zenodo로 이동</a></div></div>
       </div>
       <div id="dlMsg" role="status" aria-live="polite"></div>
-    </div>
-    <div class="dl-grid">
-      <div class="card">
-        <h3>CSV 열 설명</h3>
-        <div class="tablewrap"><table class="dict">
-          <thead><tr><th>열 이름</th><th>뜻 · 단위</th></tr></thead>
-          <tbody>
-            <tr><td>emis_t_yr</td><td>배출량(해당 기체 톤/년). CO₂·CH₄는 대기 역산 사후 추정, N₂O는 EDGAR</td></tr>
-            <tr><td>emis_tCO2eq_yr</td><td>CO₂ 환산 배출량(톤 CO₂eq/년). GWP₁₀₀: CH₄ 28, N₂O 265 (IPCC AR5)</td></tr>
-            <tr><td>nee_tCO2_yr</td><td>생태계 흡수량(순생태계교환량, 톤 CO₂/년). 산림·농경지·기타 식생의 광합성과 호흡 포함. 음수 = 순흡수</td></tr>
-            <tr><td>gee_tCO2_yr · res_tCO2_yr</td><td>광합성 흡수량 · 생태계 호흡 배출량(톤 CO₂/년). 합 = nee</td></tr>
-            <tr><td>net_tCO2_yr</td><td>순배출량 = 배출량 + 생태계 흡수량(해양 교환 제외). 국가 통계·NDC의 순배출량과 다른 개념</td></tr>
-            <tr><td>conc</td><td>지표 농도(면적 가중 평균). CO₂ ppm, CH₄ ppb</td></tr>
-            <tr><td>emis_unc_pct · conc_unc_pct</td><td>앙상블 표준편차를 값에 대한 비율(%)로 나타낸 불확실성. 2019·2020년만</td></tr>
-            <tr><td>note</td><td>잠정 = 2025년(처리 버전이 달라 참고용) · EDGAR = 인벤토리 값</td></tr>
-            <tr><td>pop_year · population</td><td>주민등록인구(명, 12월 말, 행정안전부)와 그 해. 시도·시군구 연간 파일</td></tr>
-            <tr><td>grdp_year · grdp_bil_krw</td><td>지역내총생산(명목, 십억 원)과 그 해. 시도 = 국가데이터처 「지역소득」, 시군구 = KOSIS e-지방지표(시도 작성, 일반구는 시 전체 값). 2025년은 최신 값 사용</td></tr>
-            <tr><td>emis_per_capita_tCO2eq · emis_per_grdp_tCO2eq_per_100mil_krw</td><td>1인당 배출량(톤 CO₂eq/인/년) · GRDP 1억 원당 배출량(톤 CO₂eq)</td></tr>
-          </tbody></table></div>
-      </div>
-      <div class="card">
-        <h3>이용 안내</h3>
-        <ul class="plain">
-          <li>모든 값은 대기 관측 기반 추정치이며 국가 공식 통계가 아닙니다. 국가·지역 통계는 <a href="https://www.gir.go.kr" target="_blank" rel="noopener">온실가스종합정보센터</a>에서 확인하세요.</li>
-          <li>배출권 할당·정산, 감축 실적 평가, 개별 시설 배출량 산정에는 쓰지 마세요.</li>
-          <li>이용할 때는 출처(온실가스 포털)와 <a href="#about">데이터·방법</a>의 참고문헌 두 편을 함께 표기해 주세요.</li>
-          <li>CSV는 UTF-8(BOM) 형식이라 엑셀에서 한글이 깨지지 않고 바로 열립니다. 파일 끝의 # 줄은 출처·단위 설명입니다.</li>
-        </ul>
-      </div>
     </div>
   </section>
 
@@ -933,7 +911,7 @@ function drawMap(){
     isSoc(m)?` · ${m==='pc'?'주민등록인구':'지역내총생산(명목)'} ${sy}년${sy!==String(st.year)?'(최신 값)':''}`+(g==='co2'?'':` · CO₂ 환산(GWP ${GWPOF(g)})`)+(vals.some(v=>!isFinite(v))?' · 연회색 = 자료 없음':''):'');
   $('#mapTitle').textContent=(inProv()?`${provName()} 시군구별`:'시도별')+` ${metricLabel()} · ${st.year}년`+(isInv(g)?'':' '+pName(st.period));
   $('#mapSub').textContent=(isSoc(m)?`배출량 ÷ ${m==='pc'?'주민등록인구(12월 말, 행정안전부)':inProv()?'지역내총생산(명목, 억원; 시도 작성 시군구 GRDP, 일반구는 시 단위)':'지역내총생산(명목, 억원; 국가데이터처 「지역소득」)'} · ${sy}년 자료${sy!==String(st.year)?'(최신 값)':''}. `:'')+(st.metric==='nee'?'산림·농경지·기타 식생의 광합성과 호흡을 모두 포함한 값입니다. ':'')+(inProv()?'시군구를 누르면 해당 지역 값이 표시됩니다.':'시도를 누르면 그 시도의 시군구 지도로 들어갑니다.');
-  $('#btnBack').hidden=!inProv();
+  $('#mapCrumb').hidden=!inProv(); if(inProv()) $('#crumbProv').textContent=provName();
 }
 
 /* ───────── KPI ───────── */
