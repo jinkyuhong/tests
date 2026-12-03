@@ -1478,7 +1478,7 @@ $('#btnCsv').onclick=()=>dlGuard(downloadCsv)();   // dlGuard는 아래 내려�
    인증번호가 맞으면 내려받기 목록을 보여 줌. 신청 기록은 Apps Script와 연결한 구글 시트에 쌓임.
    DL_API가 비어 있으면(서버 설정 전) 인증번호를 보낼 수 없으므로 목록도 열리지 않음(Data in Brief NetCDF만 바로 받기).
    ※ 정적 사이트라 data/ 파일은 주소를 알면 직접 받을 수 있음 — 이 절차는 이용자 파악용 */
-const DL_API='';   // Apps Script 웹 앱 주소(https://script.google.com/macros/s/…/exec)를 넣으세요
+const DL_API='https://script.google.com/macros/s/AKfycbxLmJxqNKAPs3SZlxsEBVsQTAr688fFc8jXszuZkbLVfrqmjqo8KlqrEeSASMLENQBf/exec';   // Apps Script 웹 앱 주소(https://script.google.com/macros/s/…/exec)를 넣으세요
 const DLK='ghgDlPass', DL_DAYS=30;
 const dlStore={get(){try{const v=JSON.parse(localStorage.getItem(DLK)||'null'); return v&&v.until>Date.now()?v:null;}catch(e){return null;}},
   set(v){try{localStorage.setItem(DLK,JSON.stringify(v));}catch(e){}}, clear(){try{localStorage.removeItem(DLK);}catch(e){}}};
