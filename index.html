@@ -481,7 +481,7 @@ table.map-t thead th{font-size:12px;color:var(--text-secondary);font-weight:600}
     <div class="grid-main">
       <div class="card">
         <div class="card-head">
-          <div><nav class="crumb" id="mapCrumb" aria-label="지도 위치" hidden><button type="button" class="crumb-home" id="btnBack" title="전국 지도로 돌아가기">전국</button><span class="sep" aria-hidden="true">›</span><span id="crumbProv"></span><span class="sep" aria-hidden="true">›</span><span>시군구</span></nav><h3 id="mapTitle">시도별 분포</h3><div class="sub"><span id="mapSub"></span></div></div>
+          <div><nav class="crumb" id="mapCrumb" aria-label="지도 위치" hidden><button type="button" class="crumb-home" id="btnBack" title="전국 지도로 돌아가기">전국</button><span class="sep" aria-hidden="true">›</span><button type="button" class="crumb-home" id="crumbProv"></button><span class="sep" aria-hidden="true">›</span><button type="button" class="crumb-home" id="crumbSgg">시군구</button></nav><h3 id="mapTitle">시도별 분포</h3><div class="sub"><span id="mapSub"></span></div></div>
           <div class="seg" id="segMetric"></div>
         </div>
         <div class="mapbar"><div class="seg" id="segView" aria-label="지도 보기"></div><div class="seg" id="segBase" aria-label="배경지도" hidden></div><span id="gridNote" hidden></span></div>
@@ -844,6 +844,15 @@ async function chooseSido(i){            // 시도 → 시군구 화면으로, �
 }
 selG.onchange=()=>{st.sido=+selG.value;render();};
 $('#btnBack').onclick=()=>setProv(-1);
+// 지도 위 경로(전국 › 시도 › 시군구): 모두 붉은 글씨 링크. 시도 = 그 시도 전체 보기, 시군구 = 선택한 시군구 정보로 이동(없으면 시군구 고르기)
+function drawCrumb(){
+  const c=$('#mapCrumb'); c.hidden=!inProv(); if(!inProv()) return;
+  const pb=$('#crumbProv'), sb=$('#crumbSgg'), on=st.sido>=0;
+  pb.textContent=provName(); pb.title=`${provName()} 전체 보기`; pb.setAttribute('aria-current',on?'false':'page');
+  sb.textContent=on?D.sido[st.sido].name:'시군구'; sb.title=on?`${D.sido[st.sido].name} 정보 보기`:'시군구 고르기'; sb.setAttribute('aria-current',on?'page':'false');
+}
+$('#crumbProv').onclick=()=>{ st.sido=-1; render(); };
+$('#crumbSgg').onclick=()=>{ if(st.sido>=0) $('#regName').scrollIntoView({behavior:'smooth',block:'start'}); else { selG.focus(); try{ selG.showPicker(); }catch(e){} } };
 // 시도를 고르면 그 시도의 시군구 데이터·경계를 불러와 화면 범위를 바꾼다
 const subCache={};
 function prepSub(ds,pi){
@@ -913,7 +922,7 @@ const GRAMP=['#FFFFCC','#FED976','#FD8D3C','#E31A1C','#800026'];   // 격자 지
 const GRID={json:{},map:null,layer:null,base:null,line:null,scope:null,scale:{}};
 st.view='sido'; st.base='roadmap';
 const gridOK=()=>(st.gas==='co2'||st.gas==='ch4')&&GRIDY.includes(String(st.year));
-const gridOn=()=>st.view==='grid'&&gridOK();
+const gridOn=()=>st.view==='grid'&&gridOK()&&!inProv();   // 격자 지도는 전국 화면에서만
 const addJS=src=>new Promise((res,rej)=>{const sc=document.createElement('script'); sc.src=src; sc.onload=res; sc.onerror=rej; document.head.appendChild(sc);});
 function loadLeaflet(){
   if(window.L) return Promise.resolve();
@@ -948,7 +957,8 @@ async function drawGrid(){
   const box=$('#gridMap');
   if(!window.L||!Object.keys(GRID.json).length){
     if(!box.querySelector('.gm-msg')) box.insertAdjacentHTML('beforeend','<div class="gm-msg">격자 지도를 불러오는 중…</div>');
-    try{ await loadGrid(); }catch(e){ console.error('격자 자료를 불러오지 못했습니다',e); box.querySelector('.gm-msg').textContent='격자 지도를 불러오지 못했습니다.'; return; }
+    try{ await loadGrid(); }catch(e){ console.error('격자 자료를 불러오지 못했습니다',e); const m=box.querySelector('.gm-msg'); if(m) m.remove();
+      GRID.fail=true; st.view='sido'; render(); return; }   // 자료가 없으면 시도별 지도로 돌아가고 안내
     const msg=box.querySelector('.gm-msg'); if(msg) msg.remove();
     if(!gridOn()) return;
   }
@@ -996,12 +1006,14 @@ async function drawGrid(){
 function drawMapBar(){
   seg($('#segView'),[['sido',inProv()?'시군구별':'시도별'],['grid','9 km 격자']],gridOn()?'grid':'sido',v=>{
     if(v==='grid'){ if(!(st.gas==='co2'||st.gas==='ch4')){ st.gas='co2'; } if(!GRIDY.includes(String(st.year))) st.year='2020'; st.metric='emis'; }
-    st.view=v; render();
+    if(v==='grid') GRID.fail=false; st.view=v; render();
   });
+  $('#segView').hidden=inProv();   // 시도·시군구 화면에서는 '9 km 격자' 전환 버튼을 숨김
   const sb=$('#segBase'); sb.hidden=!gridOn();
   if(gridOn()) seg(sb,gBaseOpts(),st.base,v=>{st.base=v; if(GRID.map) gBase();});
-  const n=$('#gridNote'); n.hidden=!(st.view==='grid'&&!gridOK());
-  n.textContent='9 km 격자는 2019·2020년 CO₂·CH₄ 배출량만 있어 이 조건에서는 '+(inProv()?'시군구별':'시도별')+' 지도로 보여 줍니다.';
+  const n=$('#gridNote'); n.hidden=inProv()||!((st.view==='grid'&&!gridOK())||GRID.fail);
+  n.textContent=GRID.fail?'9 km 격자 자료(data/grid9km_2019·2020.json)를 불러오지 못해 '+(inProv()?'시군구별':'시도별')+' 지도로 보여 줍니다.'
+    :'9 km 격자는 2019·2020년 CO₂·CH₄ 배출량만 있어 이 조건에서는 '+(inProv()?'시군구별':'시도별')+' 지도로 보여 줍니다.';
 }
 const METRICS={emis:'배출량',pc:'1인당 배출량',gdp:'GRDP당 배출량',nee:'생태계 흡수량',conc:'농도',emis_sd:'배출량 불확실성',conc_sd:'농도 불확실성'};
 /* 1인당·GRDP당 배출량
@@ -1065,7 +1077,7 @@ function metricText(i){
 function drawMap(){
   drawMapBar();
   const grid=gridOn(); svg.toggleAttribute('hidden',grid); $('#gridMap').hidden=!grid;
-  if(grid){ if(st.metric!=='emis') st.metric='emis'; $('#mapCrumb').hidden=!inProv(); if(inProv()) $('#crumbProv').textContent=provName(); drawGrid(); return; }
+  if(grid){ if(st.metric!=='emis') st.metric='emis'; drawCrumb(); drawGrid(); return; }
   const g=st.gas, m=st.metric, vals=D.sido.map((_,i)=>isSoc(m)?socVal(m,g,st.year,st.period,i):isSd(m)?rel(g,m,st.year,st.period,i):val(g,m,st.year,st.period,i));
   let lo,hi,stops,col;
   if(m==='nee'){hi=Math.max(...vals.map(Math.abs));lo=-hi;stops=RAMP.div;}
@@ -1085,7 +1097,7 @@ function drawMap(){
     isSoc(m)?` · ${m==='pc'?'주민등록인구':'지역내총생산(명목)'} ${sy}년${sy!==String(st.year)?'(최신 값)':''}`+(g==='co2'?'':` · CO₂ 환산(GWP ${GWPOF(g)})`)+(vals.some(v=>!isFinite(v))?' · 연회색 = 자료 없음':''):'');
   $('#mapTitle').textContent=(inProv()?`${provName()} 시군구별`:'시도별')+` ${metricLabel()} · ${st.year}년`+(isInv(g)?'':' '+pName(st.period));
   $('#mapSub').textContent=(isSoc(m)?`배출량 ÷ ${m==='pc'?'주민등록인구(12월 말, 행정안전부)':inProv()?'지역내총생산(명목, 억원; 시도 작성 시군구 GRDP, 일반구는 시 단위)':'지역내총생산(명목, 억원; 국가데이터처 「지역소득」)'} · ${sy}년 자료${sy!==String(st.year)?'(최신 값)':''}. `:'')+(st.metric==='nee'?'산림·농경지·기타 식생의 광합성과 호흡을 모두 포함한 값입니다. ':'')+(inProv()?'시군구를 누르면 해당 지역 값이 표시됩니다.':'시도를 누르면 그 시도의 시군구 지도로 들어갑니다.');
-  $('#mapCrumb').hidden=!inProv(); if(inProv()) $('#crumbProv').textContent=provName();
+  drawCrumb();
 }
 
 /* ───────── KPI ───────── */
